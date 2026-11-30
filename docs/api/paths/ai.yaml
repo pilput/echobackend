@@ -3,10 +3,16 @@ aiGenerateArticle:
     tags: [AI]
     summary: Generate a draft blog article, streamed as server-sent events
     description: |
-      Asks the configured OpenRouter model (`OPENROUTER_DEFAULT_MODEL`, temperature 0.7) to
-      write a complete blog article as HTML for the create/edit-post editor. Nothing is
-      stored. `prompt` and `title` are trimmed before validation; unknown body fields
-      (e.g. `model`, `temperature`) are ignored.
+      Asks an OpenRouter model (temperature 0.7) to write a complete blog article as HTML
+      for the create/edit-post editor. Nothing is stored. `prompt`, `title` and `model` are
+      trimmed before validation; unknown body fields (e.g. `temperature`) are ignored.
+
+      `model` picks the model: blank or absent means `OPENROUTER_DEFAULT_MODEL`; any other
+      value must be an `id` from `GET /api/ai/models` (same 1-hour cache), else 400
+      "Invalid model" (error "model is not available"). When the list cannot be fetched at
+      all the answer is 502 "Failed to fetch AI models". These checks run after the 503
+      availability check and before the stream starts; `ai_complete.model` reports the
+      model actually used.
 
       The model is instructed to answer with HTML only: the title in one `<h1>`, then a body
       limited to `<h2>`, `<h3>`, `<p>`, `<ul>`, `<ol>`, `<li>`, `<strong>`, `<em>`,
@@ -58,11 +64,57 @@ aiGenerateArticle:
       '403': {$ref: ../responses.yaml#/Forbidden}
       '422': {$ref: ../responses.yaml#/ValidationFailed}
       '429': {$ref: ../responses.yaml#/RateLimited}
+      '502': {$ref: ../responses.yaml#/AIModelsFetchFailed}
       '500': {$ref: ../responses.yaml#/ServerError}
       '503':
         description: |
           AI is not configured (no OpenRouter client, blank `OPENROUTER_API_KEY` or
           `OPENROUTER_DEFAULT_MODEL`).
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+            example: {success: false, message: AI article generation is not available, error: Service Unavailable}
+aiModels:
+  get:
+    tags: [AI]
+    summary: List the OpenRouter models selectable for article generation
+    description: |
+      Returns the OpenRouter models whose `architecture.output_modalities` contains `text`
+      (models without that field are kept), sorted by `name` case-insensitively, plus the
+      configured default model. The list is cached in process for one hour; when a
+      refresh fails the previous list is served.
+
+      Super admins only (same check as `POST /api/ai/generate-article`), no rate limit.
+    operationId: listAIModels
+    security:
+    - bearerAuth: []
+    responses:
+      '200':
+        description: Model list.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+              - type: object
+                properties:
+                  data: {$ref: ../schemas/ai.yaml#/AIModelList}
+            example:
+              success: true
+              message: AI models retrieved successfully
+              data:
+                default_model: openrouter/free
+                models:
+                - id: openai/gpt-4o
+                  name: 'OpenAI: GPT-4o'
+                  context_length: 128000
+                  pricing: {prompt: '0.0000025', completion: '0.00001'}
+                  is_free: false
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403': {$ref: ../responses.yaml#/Forbidden}
+      '502': {$ref: ../responses.yaml#/AIModelsFetchFailed}
+      '503':
+        description: AI is not configured (blank `OPENROUTER_API_KEY` or `OPENROUTER_DEFAULT_MODEL`).
         content:
           application/json:
             schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}

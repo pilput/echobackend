@@ -14,6 +14,12 @@ var (
 	// configured (no OpenRouter client, blank OPENROUTER_API_KEY or
 	// OPENROUTER_DEFAULT_MODEL); handlers answer 503.
 	ErrAIArticleGenerationUnavailable = errors.New("AI article generation is not available")
+	// ErrAIModelsFetchFailed is returned when the OpenRouter model list cannot
+	// be fetched and no earlier list is cached; handlers answer 502.
+	ErrAIModelsFetchFailed = errors.New("failed to fetch AI models")
+	// ErrAIModelNotAvailable is the 400 reason for a requested model that is
+	// not in the model list.
+	ErrAIModelNotAvailable = errors.New("model is not available")
 	// ErrAIEmptyResponse is returned when an AI stream ends without content.
 	ErrAIEmptyResponse = errors.New("OpenRouter returned an empty response")
 )

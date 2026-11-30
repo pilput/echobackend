@@ -20,6 +20,12 @@ GenerateArticleRequest:
       type: string
       maxLength: 200
       description: Optional working title. Trimmed; ignored when blank.
+    model:
+      type: string
+      maxLength: 200
+      description: |
+        Optional OpenRouter model id from `GET /api/ai/models`. Trimmed; blank means the
+        configured default model.
 GeneratedArticle:
   type: object
   description: '`data` of the `ai_complete` event.'
@@ -27,3 +33,29 @@ GeneratedArticle:
   properties:
     content: {type: string, description: The full generated article (HTML).}
     model: {type: string, description: The OpenRouter model that produced it.}
+AIModelList:
+  type: object
+  description: '`data` of `GET /api/ai/models`.'
+  required: [default_model, models]
+  properties:
+    default_model: {type: string, description: The configured `OPENROUTER_DEFAULT_MODEL`.}
+    models:
+      type: array
+      items: {$ref: '#/AIModel'}
+AIModel:
+  type: object
+  required: [id, name, context_length, pricing, is_free]
+  properties:
+    id: {type: string, example: openai/gpt-4o}
+    name: {type: string, description: Display name; falls back to `id` when OpenRouter sends none.}
+    context_length: {type: [integer, 'null']}
+    pricing:
+      type: object
+      required: [prompt, completion]
+      description: OpenRouter's USD-per-token prices, passed through as strings (`"0"` when absent).
+      properties:
+        prompt: {type: string, example: '0.0000025'}
+        completion: {type: string, example: '0.00001'}
+    is_free:
+      type: boolean
+      description: True for `openrouter/free`, ids ending in `:free`, or when both prices are 0.

@@ -43,3 +43,11 @@ ServerError:
   content:
     application/json:
       schema: {$ref: ./schemas/envelope.yaml#/ErrorEnvelope}
+AIModelsFetchFailed:
+  description: |
+    The OpenRouter model list could not be fetched and no earlier list is cached. The
+    upstream error is logged server-side only.
+  content:
+    application/json:
+      schema: {$ref: ./schemas/envelope.yaml#/ErrorEnvelope}
+      example: {success: false, message: Failed to fetch AI models, error: Bad Gateway}

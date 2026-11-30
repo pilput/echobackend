@@ -89,11 +89,19 @@ func (m *mockChatConversationRepo) DeleteMessage(ctx context.Context, id, userID
 type mockOpenRouterService struct {
 	generateStreamFn   func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error)
 	generateResponseFn func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (*openrouter.Response, error)
+	listModelsFn       func(ctx context.Context) ([]openrouter.Model, error)
 }
 
 func (m *mockOpenRouterService) GenerateResponse(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (*openrouter.Response, error) {
 	if m.generateResponseFn != nil {
 		return m.generateResponseFn(ctx, messages, model, temperature)
+	}
+	return nil, nil
+}
+
+func (m *mockOpenRouterService) ListModels(ctx context.Context) ([]openrouter.Model, error) {
+	if m.listModelsFn != nil {
+		return m.listModelsFn(ctx)
 	}
 	return nil, nil
 }

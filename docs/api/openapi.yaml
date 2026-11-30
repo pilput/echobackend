@@ -215,6 +215,7 @@ paths:
   /api/chat/conversations/{conversationId}/messages: {$ref: ./paths/chat.yaml#/chatConversationsByConversationidMessages}
   /api/chat/conversations/{conversationId}/messages/stream: {$ref: ./paths/chat.yaml#/chatConversationsByConversationidMessagesStream}
   /api/chat/messages/{messageId}: {$ref: ./paths/chat.yaml#/chatMessagesByMessageid}
+  /api/ai/models: {$ref: ./paths/ai.yaml#/aiModels}
   /api/ai/generate-article: {$ref: ./paths/ai.yaml#/aiGenerateArticle}
   /api/bookmarks: {$ref: ./paths/bookmark.yaml#/bookmarks}
   /api/bookmarks/folders: {$ref: ./paths/bookmark.yaml#/bookmarksFolders}

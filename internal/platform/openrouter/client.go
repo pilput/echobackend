@@ -50,9 +50,58 @@ type Delta struct {
 	Reasoning string
 }
 
+// Model is one entry of GET /models, reduced to the fields the app uses.
+type Model struct {
+	ID            string             `json:"id"`
+	Name          string             `json:"name"`
+	ContextLength *int               `json:"context_length"`
+	Pricing       *ModelPricing      `json:"pricing"`
+	Architecture  *ModelArchitecture `json:"architecture"`
+}
+
+// ModelPricing holds OpenRouter's USD-per-token prices, kept as the strings
+// OpenRouter sends (a bare JSON number is accepted too).
+type ModelPricing struct {
+	Prompt     PriceString `json:"prompt"`
+	Completion PriceString `json:"completion"`
+}
+
+// ModelArchitecture describes a model's modalities. OutputModalities is nil
+// when OpenRouter omits it.
+type ModelArchitecture struct {
+	OutputModalities []string `json:"output_modalities"`
+}
+
+// PriceString is a price decoded from either a JSON string or number.
+type PriceString string
+
+func (p *PriceString) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
+		*p = ""
+		return nil
+	}
+	if len(trimmed) > 0 && trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		*p = PriceString(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(trimmed, &n); err != nil {
+		return err
+	}
+	*p = PriceString(n.String())
+	return nil
+}
+
 type Client interface {
 	GenerateResponse(ctx context.Context, messages []Message, model *string, temperature float64) (*Response, error)
 	GenerateStream(ctx context.Context, messages []Message, model *string, temperature float64) (<-chan Delta, <-chan Usage, <-chan error)
+	// ListModels fetches GET {base}/models, bounded by the client timeout.
+	ListModels(ctx context.Context) ([]Model, error)
 }
 
 type client struct {
@@ -251,6 +300,49 @@ func parseStreamData(data string) (streamChunk, error) {
 	return out, nil
 }
 
+func (c *client) ListModels(ctx context.Context) ([]Model, error) {
+	apiKey := strings.TrimSpace(c.cfg.APIKey)
+	if apiKey == "" {
+		return nil, errors.New("OPENROUTER_API_KEY is not configured")
+	}
+
+	url := strings.TrimRight(c.cfg.BaseURL, "/") + "/models"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create OpenRouter request: %w", err)
+	}
+	c.setHeaders(req, apiKey)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("OpenRouter request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		payload, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("OpenRouter API error: %s %s", resp.Status, strings.TrimSpace(string(payload)))
+	}
+
+	var payload struct {
+		Data []Model `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, fmt.Errorf("failed to decode OpenRouter models: %w", err)
+	}
+	return payload.Data, nil
+}
+
+// setHeaders sets the auth and attribution headers every OpenRouter call sends.
+func (c *client) setHeaders(req *http.Request, apiKey string) {
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	if c.cfg.HTTPReferer != "" {
+		req.Header.Set("HTTP-Referer", c.cfg.HTTPReferer)
+	}
+	if c.cfg.Title != "" {
+		req.Header.Set("X-Title", c.cfg.Title)
+	}
+}
+
 func (c *client) callAPI(ctx context.Context, messages []Message, model *string, stream bool, temperature float64) (*http.Response, error) {
 	apiKey := strings.TrimSpace(c.cfg.APIKey)
 	if apiKey == "" {
@@ -284,14 +376,8 @@ func (c *client) callAPI(ctx context.Context, messages []Message, model *string,
 		return nil, fmt.Errorf("failed to create OpenRouter request: %w", err)
 	}
 	log.Debug("sending chat completion request", "model", finalModel, "stream", stream)
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	c.setHeaders(req, apiKey)
 	req.Header.Set("Content-Type", "application/json")
-	if c.cfg.HTTPReferer != "" {
-		req.Header.Set("HTTP-Referer", c.cfg.HTTPReferer)
-	}
-	if c.cfg.Title != "" {
-		req.Header.Set("X-Title", c.cfg.Title)
-	}
 
 	httpClient := c.httpClient
 	if stream {

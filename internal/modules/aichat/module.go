@@ -85,5 +85,6 @@ func (m *Module) RegisterRoutes(api *echo.Group, guards Guards) {
 
 	ai := api.Group("/ai")
 	// Super admins only for now (rollout); privileges are read from the DB.
+	ai.GET("/models", m.ai.ListModels, guards.Auth, guards.Admin)
 	ai.POST("/generate-article", m.ai.GenerateArticle, guards.Auth, guards.Admin, generateArticleRateLimit)
 }

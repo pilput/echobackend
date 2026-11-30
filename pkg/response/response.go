@@ -131,6 +131,21 @@ func ServiceUnavailable(c *echo.Context, message string) error {
 	})
 }
 
+// BadGateway sends a 502 response for a failed upstream call. Like
+// InternalServerError it logs err server-side only and never sends it.
+func BadGateway(c *echo.Context, message string, err error) error {
+	log.Error("bad gateway",
+		"message", message,
+		"error", err,
+	)
+
+	return c.JSON(http.StatusBadGateway, APIResponse{
+		Success: false,
+		Message: message,
+		Error:   http.StatusText(http.StatusBadGateway),
+	})
+}
+
 // NotFound sends a not found error response
 func NotFound(c *echo.Context, message string, err error) error {
 	errorMsg := "Resource not found"

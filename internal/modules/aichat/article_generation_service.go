@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -9,18 +10,28 @@ import (
 	"echobackend/internal/platform/openrouter"
 )
 
-// ArticleGenerationService drafts a blog article with the configured
-// OpenRouter model. It is stateless: nothing is read from or written to the DB.
+// ArticleGenerationService drafts a blog article with an OpenRouter model
+// (the configured default unless the request names another). Nothing is read
+// from or written to the DB; the only state is the in-memory model list cache.
 type ArticleGenerationService interface {
 	// Available reports whether an article can be generated: an OpenRouter
 	// client is wired, OPENROUTER_API_KEY is non-blank and
 	// OPENROUTER_DEFAULT_MODEL is set.
 	Available() bool
+	// DefaultModel is the trimmed OPENROUTER_DEFAULT_MODEL.
+	DefaultModel() string
+	// ListModels returns the text-output OpenRouter models sorted by name,
+	// cached for an hour (a stale list is served when a refresh fails). It
+	// returns ErrAIArticleGenerationUnavailable when not Available and
+	// ErrAIModelsFetchFailed when no list can be had. The slice is shared:
+	// callers must not modify it.
+	ListModels(ctx context.Context) ([]AIModel, error)
 	// GenerateArticleStream streams the article. The chunk channel delivers
 	// text deltas; afterwards exactly one of complete or errCh carries a value,
 	// then all three channels close. When the service is not Available it
 	// returns ErrAIArticleGenerationUnavailable and nil channels without
-	// calling OpenRouter.
+	// calling OpenRouter. req.Model (trimmed) picks the model, blank meaning
+	// the default; it is not checked against ListModels here.
 	GenerateArticleStream(ctx context.Context, req *GenerateArticleRequest) (<-chan string, <-chan GeneratedArticle, <-chan error, error)
 }
 
@@ -58,10 +69,15 @@ var articleLengthWords = map[string]int{
 type articleGenerationService struct {
 	openRouter openrouter.Client
 	config     *config.Config
+	models     *modelCatalog
 }
 
 func NewArticleGenerationService(openRouter openrouter.Client, cfg *config.Config) ArticleGenerationService {
-	return &articleGenerationService{openRouter: openRouter, config: cfg}
+	s := &articleGenerationService{openRouter: openRouter, config: cfg}
+	s.models = newModelCatalog(func(ctx context.Context) ([]openrouter.Model, error) {
+		return s.openRouter.ListModels(ctx)
+	})
+	return s
 }
 
 func (s *articleGenerationService) Available() bool {
@@ -69,6 +85,21 @@ func (s *articleGenerationService) Available() bool {
 		return false
 	}
 	return strings.TrimSpace(s.config.OpenRouter.APIKey) != "" && s.defaultModel() != ""
+}
+
+func (s *articleGenerationService) DefaultModel() string {
+	return s.defaultModel()
+}
+
+func (s *articleGenerationService) ListModels(ctx context.Context) ([]AIModel, error) {
+	if !s.Available() {
+		return nil, ErrAIArticleGenerationUnavailable
+	}
+	models, err := s.models.Models(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrAIModelsFetchFailed, err)
+	}
+	return models, nil
 }
 
 func (s *articleGenerationService) defaultModel() string {
@@ -83,7 +114,10 @@ func (s *articleGenerationService) GenerateArticleStream(ctx context.Context, re
 		return nil, nil, nil, ErrAIArticleGenerationUnavailable
 	}
 
-	model := s.defaultModel()
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		model = s.defaultModel()
+	}
 	upstreamChunks, usageCh, upstreamErrCh := s.openRouter.GenerateStream(ctx, buildArticleMessages(req), &model, articleTemperature)
 	outChunks := make(chan string)
 	complete := make(chan GeneratedArticle, 1)

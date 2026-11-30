@@ -5,6 +5,7 @@ import (
 	"echobackend/pkg/applog"
 	"echobackend/pkg/response"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -14,6 +15,13 @@ var aiLog = applog.Component("ai")
 
 // MsgAIArticleUnavailable is the 503 message when AI is not configured.
 const MsgAIArticleUnavailable = "AI article generation is not available"
+
+// Messages of the model list and model selection.
+const (
+	MsgAIModelsRetrieved   = "AI models retrieved successfully"
+	MsgAIModelsFetchFailed = "Failed to fetch AI models"
+	MsgAIInvalidModel      = "Invalid model"
+)
 
 type AIHandler struct {
 	articleService ArticleGenerationService
@@ -37,12 +45,23 @@ func (h *AIHandler) GenerateArticle(c *echo.Context) error {
 	}
 	req.Prompt = strings.TrimSpace(req.Prompt)
 	req.Title = strings.TrimSpace(req.Title)
+	req.Model = strings.TrimSpace(req.Model)
 	if err := c.Validate(req); err != nil {
 		return response.FromValidateError(c, err)
 	}
 
 	if !h.articleService.Available() {
 		return response.ServiceUnavailable(c, MsgAIArticleUnavailable)
+	}
+
+	if req.Model != "" && req.Model != h.articleService.DefaultModel() {
+		models, err := h.articleService.ListModels(c.Request().Context())
+		if err != nil {
+			return h.modelListError(c, err)
+		}
+		if !slices.ContainsFunc(models, func(m AIModel) bool { return m.ID == req.Model }) {
+			return response.BadRequest(c, MsgAIInvalidModel, ErrAIModelNotAvailable)
+		}
 	}
 
 	chunks, complete, errCh, err := h.articleService.GenerateArticleStream(c.Request().Context(), &req)
@@ -53,6 +72,37 @@ func (h *AIHandler) GenerateArticle(c *echo.Context) error {
 		return response.InternalServerError(c, "Failed to generate article", err)
 	}
 	return streamArticleEvents(c, chunks, complete, errCh)
+}
+
+// ListModels returns the text-output OpenRouter models a super admin can pick
+// for article generation, plus the configured default model.
+func (h *AIHandler) ListModels(c *echo.Context) error {
+	if _, ok := middleware.UserIDFromContext(c); !ok {
+		return response.Unauthorized(c, "User not authenticated")
+	}
+	if !h.articleService.Available() {
+		return response.ServiceUnavailable(c, MsgAIArticleUnavailable)
+	}
+
+	models, err := h.articleService.ListModels(c.Request().Context())
+	if err != nil {
+		return h.modelListError(c, err)
+	}
+	if models == nil {
+		models = []AIModel{}
+	}
+	return response.Success(c, MsgAIModelsRetrieved, AIModelList{
+		DefaultModel: h.articleService.DefaultModel(),
+		Models:       models,
+	})
+}
+
+// modelListError maps a ListModels error: unavailable -> 503, else 502.
+func (h *AIHandler) modelListError(c *echo.Context, err error) error {
+	if errors.Is(err, ErrAIArticleGenerationUnavailable) {
+		return response.ServiceUnavailable(c, MsgAIArticleUnavailable)
+	}
+	return response.BadGateway(c, MsgAIModelsFetchFailed, err)
 }
 
 // streamArticleEvents mirrors streamChatEvents without an initial event. A
