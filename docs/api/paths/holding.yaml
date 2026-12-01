@@ -210,13 +210,16 @@ holdingsCalendar:
     tags: [Holdings]
     summary: Corporate actions calendar for one month
     description: |
-      Dividend and RUPS events for IDX stocks. The data is market-wide, not personalised —
+      Dividend, RUPS and right issue events for IDX stocks. The data is market-wide, not personalised —
       every authenticated user sees the same calendar.
 
       Rows are persisted in Postgres (`corporate_actions`). When the requested month
-      already has stored rows they are served straight from the database; otherwise the
+      already has stored dividends or RUPS they are served straight from the database; otherwise the
       IDX API is queried, results are upserted, and the stored rows are returned. `cached`
       is `true` only in the first case.
+
+      Right issues are refreshed separately, at most every 12 hours per process (15
+      minutes after a failure), and do not affect `cached`.
     operationId: getCorporateActionCalendar
     security:
     - bearerAuth: []

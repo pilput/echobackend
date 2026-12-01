@@ -18,7 +18,7 @@ const (
 	rapidAPIDateFormat = "2006-01-02"
 )
 
-// RapidAPIIDXClient fetches IDX corporate actions (dividend & RUPS) from RapidAPI.
+// RapidAPIIDXClient fetches IDX corporate actions (dividend, RUPS & right issue) from RapidAPI.
 type RapidAPIIDXClient struct {
 	httpClient *http.Client
 	apiKey     string
@@ -155,7 +155,66 @@ func (c *RapidAPIIDXClient) GetCorporateActions(ctx context.Context, from, to ti
 	return actions, nil
 }
 
+// GetRightIssues implements CorporateActionClient. Each event is dated by its
+// ex-date, and Amount holds the exercise price.
+func (c *RapidAPIIDXClient) GetRightIssues(ctx context.Context, from, to time.Time) ([]CorporateAction, error) {
+	if c.apiKey == "" {
+		return nil, nil
+	}
+
+	items, err := c.fetchRightIssues(ctx, from.Format(rapidAPIDateFormat), to.Format(rapidAPIDateFormat))
+	if err != nil {
+		return nil, err
+	}
+
+	actions := make([]CorporateAction, 0, len(items))
+	for _, item := range items {
+		sym := normalizeIDXSymbol(item.CompanySymbol)
+		exDate := parseRapidAPIDate(item.ExDateStr)
+		if sym == "" || exDate == nil {
+			continue
+		}
+
+		var notes []string
+		if item.Ratio != "" {
+			notes = append(notes, "Rasio (lama : baru): "+item.Ratio)
+		}
+		if item.TradingStartStr != "" && item.TradingEndStr != "" {
+			notes = append(notes, fmt.Sprintf("Perdagangan HMETD: %s s/d %s", item.TradingStartStr, item.TradingEndStr))
+		}
+
+		action := CorporateAction{
+			Symbol:   sym,
+			Name:     sym,
+			Type:     ActionRightIssue,
+			Date:     *exDate,
+			CumDate:  parseRapidAPIDate(item.CumDateStr),
+			RecDate:  parseRapidAPIDate(item.RecDateStr),
+			Currency: "IDR",
+			Note:     strings.Join(notes, "; "),
+			Market:   "IDX",
+		}
+		if item.Price != nil && *item.Price > 0 {
+			action.Amount = item.Price
+		}
+		actions = append(actions, action)
+	}
+	return actions, nil
+}
+
 // --- internal fetch helpers ---
+
+// rapidAPIRightIssueItem's price is a JSON number, unlike the dividend value.
+type rapidAPIRightIssueItem struct {
+	CompanySymbol   string   `json:"company_symbol"`
+	CumDateStr      string   `json:"rightissue_cumdate"`
+	ExDateStr       string   `json:"rightissue_exdate"`
+	RecDateStr      string   `json:"rightissue_recdate"`
+	TradingStartStr string   `json:"rightissue_trading_start"`
+	TradingEndStr   string   `json:"rightissue_trading_end"`
+	Ratio           string   `json:"rightissue_ratio"` // existing : new shares
+	Price           *float64 `json:"rightissue_price"`
+}
 
 type rapidAPIDividendItem struct {
 	CompanySymbol string `json:"company_symbol"`
@@ -227,6 +286,30 @@ func (c *RapidAPIIDXClient) fetchRUPS(ctx context.Context, from, to string) ([]r
 	return resp.Data.Data.RUPS, nil
 }
 
+func (c *RapidAPIIDXClient) fetchRightIssues(ctx context.Context, from, to string) ([]rapidAPIRightIssueItem, error) {
+	params := url.Values{}
+	params.Set("from", from)
+	params.Set("to", to)
+
+	body, err := c.doRequest(ctx, "/api/calendar/right-issue", params)
+	if err != nil {
+		return nil, err
+	}
+
+	var resp struct {
+		Data struct {
+			Data struct {
+				RightIssue []rapidAPIRightIssueItem `json:"rightissue"`
+			} `json:"data"`
+		} `json:"data"`
+	}
+
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return nil, fmt.Errorf("decode right issue response: %w", err)
+	}
+	return resp.Data.Data.RightIssue, nil
+}
+
 func (c *RapidAPIIDXClient) doRequest(ctx context.Context, endpoint string, params url.Values) ([]byte, error) {
 	reqURL := c.baseURL + endpoint
 	if len(params) > 0 {
@@ -258,6 +341,15 @@ func (c *RapidAPIIDXClient) doRequest(ctx context.Context, endpoint string, para
 }
 
 // --- helpers ---
+
+// parseRapidAPIDate returns nil for an empty or invalid date.
+func parseRapidAPIDate(s string) *time.Time {
+	t, err := time.Parse(rapidAPIDateFormat, s)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
 
 // normalizeIDXSymbol uppercases and trims whitespace from an IDX ticker.
 // Also strips the ".JK" suffix if present (Yahoo Finance format).

@@ -2,6 +2,7 @@ package portfolio
 
 import (
 	"context"
+	"echobackend/internal/platform/market"
 	"strings"
 	"time"
 
@@ -11,10 +12,11 @@ import (
 
 const corporateActionDedupeDateFormat = "2006-01-02"
 
-// CorporateActionRepository persists the IDX dividend & RUPS calendar in Postgres.
+// CorporateActionRepository persists the IDX dividend, RUPS & right issue calendar in Postgres.
 type CorporateActionRepository interface {
-	// ExistsInRange reports whether any corporate action rows already fall
-	// within [from, to]. Used to decide whether an IDX fetch is needed.
+	// ExistsInRange reports whether any dividend or RUPS rows already fall
+	// within [from, to]. Used to decide whether an IDX fetch is needed. Right
+	// issues are synced separately, so they must not mark a month as stored.
 	ExistsInRange(ctx context.Context, from, to time.Time) (bool, error)
 	FindByDateRange(ctx context.Context, from, to time.Time) ([]CorporateAction, error)
 	// UpsertMany inserts actions, updating mutable fields on conflict of
@@ -34,7 +36,7 @@ func (r *corporateActionRepository) ExistsInRange(ctx context.Context, from, to 
 	var count int64
 	err := r.db.WithContext(ctx).
 		Model(&CorporateAction{}).
-		Where("event_date BETWEEN ? AND ?", from, to).
+		Where("event_date BETWEEN ? AND ? AND type <> ?", from, to, string(market.ActionRightIssue)).
 		Count(&count).Error
 	return count > 0, err
 }

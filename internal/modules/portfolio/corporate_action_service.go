@@ -3,14 +3,22 @@ package portfolio
 import (
 	"context"
 	"echobackend/internal/platform/market"
+	"log/slog"
 	"sort"
+	"sync"
 	"time"
 )
 
-const calendarDateFormat = "2006-01-02"
+const (
+	calendarDateFormat = "2006-01-02"
 
-// CorporateActionService fetches dividend and RUPS events for the user's
-// stock holdings and persists them in Postgres.
+	rightIssueSyncInterval  = 12 * time.Hour
+	rightIssueRetryInterval = 15 * time.Minute
+	rightIssueSyncTimeout   = 20 * time.Second
+)
+
+// CorporateActionService fetches dividend, RUPS and right issue events for
+// IDX stocks and persists them in Postgres.
 type CorporateActionService interface {
 	GetCalendar(ctx context.Context, userID string, year, month int) (*CorporateActionCalendarResponse, error)
 }
@@ -18,6 +26,10 @@ type CorporateActionService interface {
 type corporateActionService struct {
 	idxClient market.CorporateActionClient // RapidAPI IDX (IDX stocks)
 	repo      CorporateActionRepository
+
+	// rightIssueMu is held during a sync so concurrent requests share it.
+	rightIssueMu       sync.Mutex
+	nextRightIssueSync time.Time
 }
 
 // NewCorporateActionService creates the service.
@@ -31,9 +43,10 @@ func NewCorporateActionService(
 	}
 }
 
-// GetCalendar returns corporate actions (dividend + RUPS) for the given month.
+// GetCalendar returns corporate actions (dividend, RUPS and right issue) for the given month.
 //
-// Results are persisted in Postgres. If the month already has stored rows,
+// Right issues are refreshed separately (see syncRightIssues). Results are
+// persisted in Postgres. If the month already has stored dividends or RUPS,
 // they are served directly without calling IDX again. Otherwise IDX is
 // queried, the results are upserted, and the freshly stored rows are
 // returned. Individual API errors are swallowed (fail-open) so that a
@@ -46,6 +59,8 @@ func (s *corporateActionService) GetCalendar(ctx context.Context, _ string, year
 	from := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
 	to := from.AddDate(0, 1, -1)
 
+	s.syncRightIssues(ctx)
+
 	cached := false
 	if s.repo != nil {
 		exists, err := s.repo.ExistsInRange(ctx, from, to)
@@ -57,23 +72,7 @@ func (s *corporateActionService) GetCalendar(ctx context.Context, _ string, year
 	if !cached && s.idxClient != nil {
 		idxActions, _ := s.idxClient.GetCorporateActions(ctx, from, to)
 		if len(idxActions) > 0 && s.repo != nil {
-			rows := make([]CorporateAction, 0, len(idxActions))
-			for _, a := range idxActions {
-				rows = append(rows, CorporateAction{
-					Symbol:    a.Symbol,
-					Name:      a.Name,
-					Type:      string(a.Type),
-					EventDate: a.Date,
-					CumDate:   a.CumDate,
-					RecDate:   a.RecDate,
-					PayDate:   a.PayDate,
-					Amount:    a.Amount,
-					Currency:  a.Currency,
-					Note:      a.Note,
-					Market:    a.Market,
-				})
-			}
-			_ = s.repo.UpsertMany(ctx, rows)
+			_ = s.repo.UpsertMany(ctx, toCorporateActionRows(idxActions))
 		}
 	}
 
@@ -120,4 +119,55 @@ func (s *corporateActionService) GetCalendar(ctx context.Context, _ string, year
 		Cached:  cached,
 		Actions: responses,
 	}, nil
+}
+
+// syncRightIssues refreshes all right issues at most once per interval (sooner
+// after a failure). Their endpoint ignores the date range, so one call covers
+// every month. Fail-open: errors are logged and stored rows are still served.
+func (s *corporateActionService) syncRightIssues(ctx context.Context) {
+	if s.idxClient == nil || s.repo == nil {
+		return
+	}
+
+	s.rightIssueMu.Lock()
+	defer s.rightIssueMu.Unlock()
+	now := time.Now()
+	if now.Before(s.nextRightIssueSync) {
+		return
+	}
+
+	// A client disconnecting must not abort the shared sync.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rightIssueSyncTimeout)
+	defer cancel()
+
+	actions, err := s.idxClient.GetRightIssues(ctx, now.AddDate(-1, 0, 0), now.AddDate(1, 0, 0))
+	if err == nil {
+		err = s.repo.UpsertMany(ctx, toCorporateActionRows(actions))
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "right issue sync failed; will retry later", "error", err)
+		s.nextRightIssueSync = time.Now().Add(rightIssueRetryInterval)
+		return
+	}
+	s.nextRightIssueSync = time.Now().Add(rightIssueSyncInterval)
+}
+
+func toCorporateActionRows(actions []market.CorporateAction) []CorporateAction {
+	rows := make([]CorporateAction, 0, len(actions))
+	for _, a := range actions {
+		rows = append(rows, CorporateAction{
+			Symbol:    a.Symbol,
+			Name:      a.Name,
+			Type:      string(a.Type),
+			EventDate: a.Date,
+			CumDate:   a.CumDate,
+			RecDate:   a.RecDate,
+			PayDate:   a.PayDate,
+			Amount:    a.Amount,
+			Currency:  a.Currency,
+			Note:      a.Note,
+			Market:    a.Market,
+		})
+	}
+	return rows
 }
