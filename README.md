@@ -8,7 +8,7 @@ REST API for [pilput](https://pilput.net), built with Go 1.27, Echo v5, GORM, an
 - **Guilds**: Discord-style channels and messages with realtime updates over SSE.
 - **AI writing**: `POST /api/ai/generate-article` streams a draft HTML article for the post editor; AI chat streams replies. Both use [OpenRouter](https://openrouter.ai).
 - **Portfolio**: holdings, monthly summaries, price sync, exchange rates, IDX corporate-action calendar.
-- **Auth**: JWT with rotating refresh tokens, GitHub OAuth, password reset by email.
+- **Auth**: JWT with rotating refresh tokens (an HttpOnly cookie for web via `/api/auth/web/*`, JSON for native clients), GitHub OAuth for web, password reset by email.
 
 Redis, S3, SMTP, OpenRouter, and RapidAPI are optional. The app still runs when they are not configured.
 
@@ -35,7 +35,7 @@ make test     # go test ./... (no database needed)
 make fmt      # golangci-lint fmt ./...
 ```
 
-Only `DATABASE_URL` and `JWT_SECRET` are required. Every other variable is documented in [`.env.example`](.env.example).
+Only `DATABASE_URL` and `JWT_SECRET` are required. In production, also set `FRONTEND_URL` to the exact public site, otherwise web login answers 403. Every other variable is documented in [`.env.example`](.env.example).
 
 ## Project Structure
 

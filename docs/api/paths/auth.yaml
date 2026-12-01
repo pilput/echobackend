@@ -564,7 +564,7 @@ authOauthGithubCallback:
 
       **Success** — redirects to `{FRONTEND_OAUTH_CALLBACK_URL}?code=oc_...`
       (default `{FRONTEND_URL}/auth/callback`). That one-time code has a 2-minute TTL and
-      must be exchanged through `POST /api/auth/oauth/exchange`. With Valkey/Redis enabled
+      must be exchanged through `POST /api/auth/web/oauth/exchange`. With Valkey/Redis enabled
       the code is stored in cache with atomic get-delete; otherwise an in-memory fallback
       is used, which is safe only for a single instance.
 
@@ -588,16 +588,128 @@ authOauthGithubCallback:
         headers:
           Location:
             schema: {type: string}
-authOauthExchange:
+authWebLogin:
   post:
     tags: [Auth]
-    summary: Exchange the one-time OAuth code for application tokens
+    summary: Log in from the browser
     description: |
+      Like `POST /api/auth/login`, but the refresh token is only sent as a host-only
+      `HttpOnly; SameSite=Strict` cookie, never in the body. The cookie is
+      `__Host-refresh_token` (Secure), or `refresh_token` without Secure when
+      `FRONTEND_URL` starts with `http://` (local development).
+
+      All `/api/auth/web/*` routes need `credentials: "include"`, and `Origin` must
+      equal the origin of `FRONTEND_URL`. CORS credentials are enabled only for that
+      origin on these routes.
+
+      Rate limit — 5 requests per 5 minutes per IP, shared with `POST /api/auth/login`.
+    operationId: webLogin
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: ../schemas/auth.yaml#/LoginRequest}
+    responses:
+      '200':
+        description: Session started.
+        headers:
+          Set-Cookie:
+            description: The refresh token cookie (HttpOnly, SameSite=Strict).
+            schema: {type: string}
+        content:
+          application/json:
+            schema: {$ref: ../schemas/auth.yaml#/WebSessionEnvelope}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403':
+        description: '`Origin` is missing or is not the origin of `FRONTEND_URL`.'
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+            example: {success: false, message: Origin not allowed, error: Access forbidden}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
+      '429': {$ref: ../responses.yaml#/RateLimited}
+      '500': {$ref: ../responses.yaml#/ServerError}
+authWebRefresh:
+  post:
+    tags: [Auth]
+    summary: Refresh the browser session
+    description: |
+      Takes no body: the refresh token is read only from its cookie and rotated as in
+      `POST /api/auth/refresh`.
+
+      Rate limit — 30 requests per minute per IP, shared with `POST /api/auth/refresh`.
+    operationId: webRefresh
+    security: []
+    responses:
+      '200':
+        description: New access token issued and the cookie replaced.
+        headers:
+          Set-Cookie:
+            description: The refresh token cookie (HttpOnly, SameSite=Strict).
+            schema: {type: string}
+        content:
+          application/json:
+            schema: {$ref: ../schemas/auth.yaml#/WebSessionEnvelope}
+      '401':
+        description: |
+          Missing, invalid, expired or replayed refresh token. The cookie, if sent, is
+          cleared.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+      '403':
+        description: '`Origin` is missing or is not the origin of `FRONTEND_URL`.'
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+            example: {success: false, message: Origin not allowed, error: Access forbidden}
+      '429': {$ref: ../responses.yaml#/RateLimited}
+      '500':
+        description: Unexpected server error. The cookie is kept, so the client can retry.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+authWebLogout:
+  post:
+    tags: [Auth]
+    summary: Log out the browser session
+    description: |
+      Takes no body and no access token: the cookie is the credential. Revokes the
+      whole rotation chain and always clears the cookie.
+    operationId: webLogout
+    security: []
+    responses:
+      '200':
+        description: Cookie cleared.
+        headers:
+          Set-Cookie:
+            description: Expires the refresh token cookie.
+            schema: {type: string}
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/EmptyEnvelope}
+            example: {success: true, message: Logout successful}
+      '403':
+        description: '`Origin` is missing or is not the origin of `FRONTEND_URL`.'
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+            example: {success: false, message: Origin not allowed, error: Access forbidden}
+authWebOauthExchange:
+  post:
+    tags: [Auth]
+    summary: Exchange the one-time GitHub login code for a browser session
+    description: |
+      The only way to redeem the code. There is no JSON exchange: the code is visible
+      to scripts on the frontend, so it must not buy a readable refresh token.
+
       The code is single-use and expires after 2 minutes. In production enable
       `REDIS_URL`/`VALKEY_URL` so codes work across instances.
 
       Rate limit — 10 requests per minute per IP.
-    operationId: exchangeOAuthCode
+    operationId: webExchangeOAuthCode
     security: []
     requestBody:
       required: true
@@ -606,16 +718,26 @@ authOauthExchange:
           schema: {$ref: ../schemas/auth.yaml#/OAuthExchangeRequest}
     responses:
       '200':
-        description: Tokens issued.
+        description: Session started.
+        headers:
+          Set-Cookie:
+            description: The refresh token cookie (HttpOnly, SameSite=Strict).
+            schema: {type: string}
         content:
           application/json:
-            schema: {$ref: ../schemas/auth.yaml#/AuthTokenEnvelope}
+            schema: {$ref: ../schemas/auth.yaml#/WebSessionEnvelope}
       '400': {$ref: ../responses.yaml#/BadRequest}
       '401':
         description: Invalid, expired or already-used code.
         content:
           application/json:
             schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+      '403':
+        description: '`Origin` is missing or is not the origin of `FRONTEND_URL`.'
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
+            example: {success: false, message: Origin not allowed, error: Access forbidden}
       '422': {$ref: ../responses.yaml#/ValidationFailed}
       '429': {$ref: ../responses.yaml#/RateLimited}
       '500': {$ref: ../responses.yaml#/ServerError}

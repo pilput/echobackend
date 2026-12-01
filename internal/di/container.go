@@ -84,6 +84,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 
 	userHandler := handler.NewUserHandler(userService, userFollowService)
 	authHandler := handler.NewAuthHandler(authService, authActivityService, cfg.Frontend)
+	webAuthHandler := handler.NewWebAuthHandler(authService, authActivityService, cfg.Frontend, cfg.Auth.RefreshTokenExpiry)
 	userFollowHandler := handler.NewUserFollowHandler(userFollowService)
 	notificationHandler := handler.NewNotificationHandler(notificationService)
 	userStatsHandler := handler.NewUserStatsHandler(userStatsService)
@@ -116,6 +117,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 		redisCache,
 		userHandler,
 		authHandler,
+		webAuthHandler,
 		authMiddleware,
 		userFollowHandler,
 		notificationHandler,

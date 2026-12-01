@@ -31,6 +31,9 @@ type mockAuthService struct {
 	loginFn              func(ctx context.Context, identifier, password, ipAddress, userAgent string) (string, string, *model.User, error)
 	getGithubOAuthURLFn  func(state string) string
 	revokeUserSessionsFn func(ctx context.Context, targetUserID, actorID, ipAddress, userAgent string) (int64, error)
+	refreshTokenFn       func(ctx context.Context, refreshToken string) (string, string, *model.User, error)
+	exchangeOAuthCodeFn  func(ctx context.Context, code string) (string, string, *model.User, error)
+	logoutByTokenFn      func(ctx context.Context, refreshToken string) (string, error)
 	logoutFn             func(ctx context.Context, userID, refreshToken string) error
 	getProfileFn         func(ctx context.Context, userID string) (*model.User, error)
 	revokeAllSessionsFn  func(ctx context.Context, actorID, ipAddress, userAgent string) (int64, error)
@@ -56,6 +59,9 @@ func (m *mockAuthService) ResetPassword(ctx context.Context, token, password, ip
 }
 
 func (m *mockAuthService) RefreshToken(ctx context.Context, refreshToken, ipAddress, userAgent string) (string, string, *model.User, error) {
+	if m.refreshTokenFn != nil {
+		return m.refreshTokenFn(ctx, refreshToken)
+	}
 	return "", "", nil, nil
 }
 
@@ -68,6 +74,13 @@ func (m *mockAuthService) Logout(ctx context.Context, userID, refreshToken strin
 		return m.logoutFn(ctx, userID, refreshToken)
 	}
 	return nil
+}
+
+func (m *mockAuthService) LogoutByRefreshToken(ctx context.Context, refreshToken string) (string, error) {
+	if m.logoutByTokenFn != nil {
+		return m.logoutByTokenFn(ctx, refreshToken)
+	}
+	return "", nil
 }
 
 func (m *mockAuthService) RevokeUserSessions(ctx context.Context, targetUserID, actorID, ipAddress, userAgent string) (int64, error) {
@@ -111,6 +124,9 @@ func (m *mockAuthService) CreateOAuthExchangeCode(ctx context.Context, accessTok
 }
 
 func (m *mockAuthService) ExchangeOAuthCode(ctx context.Context, code string) (string, string, *model.User, error) {
+	if m.exchangeOAuthCodeFn != nil {
+		return m.exchangeOAuthCodeFn(ctx, code)
+	}
 	return "", "", nil, nil
 }
 

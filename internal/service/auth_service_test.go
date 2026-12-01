@@ -745,6 +745,58 @@ func TestAuthService_Logout_OtherUsersTokenIsNoOp(t *testing.T) {
 	}
 }
 
+func TestAuthService_LogoutByRefreshToken(t *testing.T) {
+	dbErr := errors.New("connection refused")
+	cases := []struct {
+		name       string
+		session    *model.Session
+		lookupErr  error
+		wantUser   string
+		wantFamily string
+		wantErr    error
+	}{
+		{"revokes the whole family", liveSession("u-1"), nil, "u-1", "fam-1", nil},
+		{"unknown token is a no-op", nil, apperrors.ErrInvalidToken, "", "", nil},
+		{"database failure is reported", nil, dbErr, "", "", dbErr},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var revoked string
+			svc := refreshTestService(&mockSessionRepo{
+				getSessionByRefreshTokenFn: func(_ context.Context, hash string) (*model.Session, error) {
+					if hash != tokenHash("pl_token") {
+						t.Errorf("looked up %q, want the token's hash", hash)
+					}
+					return tc.session, tc.lookupErr
+				},
+				deleteByFamilyIDFn: func(_ context.Context, familyID string) error {
+					revoked = familyID
+					return nil
+				},
+			})
+
+			userID, err := svc.LogoutByRefreshToken(context.Background(), "pl_token")
+			if !errors.Is(err, tc.wantErr) || userID != tc.wantUser || revoked != tc.wantFamily {
+				t.Fatalf("user=%q family=%q err=%v", userID, revoked, err)
+			}
+		})
+	}
+}
+
+func TestAuthService_RefreshToken_DatabaseFailureIsNotInvalidToken(t *testing.T) {
+	dbErr := errors.New("connection refused")
+	svc := refreshTestService(&mockSessionRepo{
+		getSessionByRefreshTokenFn: func(context.Context, string) (*model.Session, error) {
+			return nil, dbErr
+		},
+	})
+
+	_, _, _, err := svc.RefreshToken(context.Background(), "pl_token", "", "")
+	if !errors.Is(err, dbErr) || errors.Is(err, apperrors.ErrInvalidToken) {
+		t.Fatalf("err = %v, want the database error", err)
+	}
+}
+
 const testTargetUserID = "0195f3c0-0000-7000-8000-000000000000"
 
 func TestAuthService_RevokeUserSessions(t *testing.T) {

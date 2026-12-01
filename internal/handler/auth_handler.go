@@ -39,6 +39,25 @@ func NewAuthHandler(authService service.AuthService, activityService service.Aut
 	}
 }
 
+// respondLoginError is shared by the JSON and web (cookie) login endpoints.
+func respondLoginError(c *echo.Context, err error) error {
+	if errors.Is(err, apperrors.ErrInvalidCredentials) {
+		return response.Unauthorized(c, "Invalid identifier or password")
+	}
+	return response.InternalServerError(c, "Login failed", err)
+}
+
+// respondRefreshError is shared by the JSON and web (cookie) refresh endpoints.
+func respondRefreshError(c *echo.Context, err error) error {
+	if errors.Is(err, apperrors.ErrInvalidToken) {
+		return response.Unauthorized(c, "Invalid or expired refresh token")
+	}
+	if errors.Is(err, apperrors.ErrTokenExpired) {
+		return response.Unauthorized(c, "Refresh token has expired")
+	}
+	return response.InternalServerError(c, "Failed to refresh token", err)
+}
+
 func (h *AuthHandler) Register(c *echo.Context) error {
 	var req dto.RegisterRequest
 	if err := c.Bind(&req); err != nil {
@@ -84,11 +103,8 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 	userAgent := c.Request().UserAgent()
 
 	token, refreshToken, user, err := h.authService.Login(c.Request().Context(), loginReq.Identifier, loginReq.Password, ipAddress, userAgent)
-	if errors.Is(err, apperrors.ErrInvalidCredentials) {
-		return response.Unauthorized(c, "Invalid identifier or password")
-	}
 	if err != nil {
-		return response.InternalServerError(c, "Login failed", err)
+		return respondLoginError(c, err)
 	}
 
 	return response.Success(c, "Login successful", map[string]any{
@@ -167,14 +183,8 @@ func (h *AuthHandler) RefreshToken(c *echo.Context) error {
 	userAgent := c.Request().UserAgent()
 
 	token, refreshToken, user, err := h.authService.RefreshToken(c.Request().Context(), req.RefreshToken, ipAddress, userAgent)
-	if errors.Is(err, apperrors.ErrInvalidToken) {
-		return response.Unauthorized(c, "Invalid or expired refresh token")
-	}
-	if errors.Is(err, apperrors.ErrTokenExpired) {
-		return response.Unauthorized(c, "Refresh token has expired")
-	}
 	if err != nil {
-		return response.InternalServerError(c, "Failed to refresh token", err)
+		return respondRefreshError(c, err)
 	}
 
 	return response.Success(c, "Token refreshed successfully", map[string]any{
@@ -567,35 +577,6 @@ func (h *AuthHandler) GithubOAuthCallback(c *echo.Context) error {
 
 	redirectURL := appendQueryParam(callbackURL, "code", exchangeCode)
 	return c.Redirect(http.StatusTemporaryRedirect, redirectURL)
-}
-
-func (h *AuthHandler) ExchangeOAuthCode(c *echo.Context) error {
-	var req dto.OAuthExchangeRequest
-	if err := c.Bind(&req); err != nil {
-		return response.BadRequest(c, "Invalid request format", err)
-	}
-
-	if err := c.Validate(req); err != nil {
-		return response.FromValidateError(c, err)
-	}
-
-	accessToken, refreshToken, user, err := h.authService.ExchangeOAuthCode(c.Request().Context(), req.Code)
-	if errors.Is(err, apperrors.ErrInvalidToken) {
-		return response.Unauthorized(c, "Invalid or expired OAuth code")
-	}
-	if err != nil {
-		return response.InternalServerError(c, "Failed to exchange OAuth code", err)
-	}
-
-	return response.Success(c, "OAuth code exchanged successfully", map[string]any{
-		"access_token":  accessToken,
-		"refresh_token": refreshToken,
-		"user": map[string]any{
-			"id":       user.ID,
-			"email":    user.Email,
-			"username": user.Username,
-		},
-	})
 }
 
 func fetchGithubUser(ctx context.Context, token string) (*service.GithubUser, error) {

@@ -44,6 +44,18 @@ func (r *Routes) setupAuthRoutes(api *echo.Group) {
 		auth.DELETE("/sessions/:userId", r.authHandler.RevokeUserSessions, r.authMiddleware.Auth(), r.authMiddleware.AuthAdmin())
 		auth.GET("/oauth/github", r.authHandler.GithubOAuthRedirect)
 		auth.GET("/oauth/github/callback", r.authHandler.GithubOAuthCallback)
-		auth.POST("/oauth/exchange", r.authHandler.ExchangeOAuthCode, oauthExchangeRateLimit)
+		// There is deliberately no JSON /oauth/exchange: see
+		// WebAuthHandler.ExchangeOAuthCode.
+
+		// Browser sessions. They share the JSON endpoints' budgets, so using
+		// both does not double the allowed attempts. The origin check comes
+		// first: a cross-site request never consumes the visitor's budget. It
+		// is set per route because group middleware would also answer unknown
+		// paths.
+		webOrigin := appmiddleware.RequireOrigin(appmiddleware.FrontendOrigin(r.config.Frontend.URL))
+		auth.POST("/web/login", r.webAuthHandler.Login, webOrigin, loginRateLimit)
+		auth.POST("/web/refresh", r.webAuthHandler.Refresh, webOrigin, refreshRateLimit)
+		auth.POST("/web/logout", r.webAuthHandler.Logout, webOrigin)
+		auth.POST("/web/oauth/exchange", r.webAuthHandler.ExchangeOAuthCode, webOrigin, oauthExchangeRateLimit)
 	}
 }

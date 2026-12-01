@@ -159,7 +159,10 @@ paths:
   /api/auth/sessions/{userId}: {$ref: ./paths/auth.yaml#/authSessionsByUser}
   /api/auth/oauth/github: {$ref: ./paths/auth.yaml#/authOauthGithub}
   /api/auth/oauth/github/callback: {$ref: ./paths/auth.yaml#/authOauthGithubCallback}
-  /api/auth/oauth/exchange: {$ref: ./paths/auth.yaml#/authOauthExchange}
+  /api/auth/web/login: {$ref: ./paths/auth.yaml#/authWebLogin}
+  /api/auth/web/refresh: {$ref: ./paths/auth.yaml#/authWebRefresh}
+  /api/auth/web/logout: {$ref: ./paths/auth.yaml#/authWebLogout}
+  /api/auth/web/oauth/exchange: {$ref: ./paths/auth.yaml#/authWebOauthExchange}
   /api/users: {$ref: ./paths/user.yaml#/users}
   /api/users/stats: {$ref: ./paths/user.yaml#/usersStats}
   /api/users/me: {$ref: ./paths/user.yaml#/usersMe}
@@ -257,7 +260,8 @@ components:
       description: |
         `Authorization: Bearer <access_token>`.
 
-        Tokens come from `POST /api/auth/login`, `POST /api/auth/refresh`, or
-        `POST /api/auth/oauth/exchange`. Claims are limited to `user_id` (UUID),
+        Native clients get tokens from `POST /api/auth/login` and
+        `POST /api/auth/refresh`; browsers use `POST /api/auth/web/login`,
+        `/web/refresh` and `/web/oauth/exchange`. Claims are limited to `user_id` (UUID),
         `iat`, and `exp` — everything else (username, email, admin status) is
         looked up from the database, never trusted from the token.

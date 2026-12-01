@@ -24,6 +24,7 @@ var log = applog.Component("http")
 //  3. CORS: answers preflight requests before they reach the rate limiter, and
 //     sets CORS headers before inner middleware can reject the request, so
 //     browsers can read 413/429 error bodies instead of reporting a CORS error.
+//     Credentials are allowed only for the frontend on /api/auth/web/*.
 //  4. Secure headers, body limit, rate limit.
 //
 // Errors returned through this chain (404/405 from the router, 413 from the
@@ -50,7 +51,11 @@ func InitMiddleware(e *echo.Echo, config *config.Config) {
 
 	e.Use(RecoverWithLog())
 
-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{AllowOrigins: config.HTTP.AllowOrigins}))
+	frontendOrigin := FrontendOrigin(config.Frontend.URL)
+	if frontendOrigin == "" {
+		log.Warn("FRONTEND_URL is not a valid URL, web login is disabled", "url", config.Frontend.URL)
+	}
+	e.Use(corsMiddleware(config.HTTP.AllowOrigins, frontendOrigin))
 
 	// Add security headers
 	e.Use(middleware.SecureWithConfig(middleware.SecureConfig{

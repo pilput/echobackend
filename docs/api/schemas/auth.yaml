@@ -104,6 +104,17 @@ AuthTokenEnvelope:
           access_token: {type: string}
           refresh_token: {type: string}
           user: {$ref: '#/AuthTokenUser'}
+WebSessionEnvelope:
+  description: Has no refresh token; web clients get it only as an HttpOnly cookie.
+  allOf:
+  - {$ref: ./envelope.yaml#/SuccessEnvelope}
+  - type: object
+    properties:
+      data:
+        type: object
+        properties:
+          access_token: {type: string}
+          user: {$ref: '#/AuthTokenUser'}
 AuthTokenUser:
   type: object
   properties:

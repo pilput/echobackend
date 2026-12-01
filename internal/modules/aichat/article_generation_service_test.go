@@ -160,6 +160,20 @@ func TestArticleGeneration_StreamsChunksThenComplete(t *testing.T) {
 	}
 }
 
+func TestArticleSystemPromptDescribesDiagramFormat(t *testing.T) {
+	for _, want := range []string{
+		// The frontend only draws code blocks with exactly this class.
+		"\n<pre><code class=\"language-mermaid\">flowchart LR\n  A[\"Draft\"] --&gt; B",
+		"- Do not add any commentary before or after the article.\n",
+		"Diagrams are optional",
+		"Never invent data.",
+	} {
+		if !strings.Contains(articleSystemPrompt, want) {
+			t.Errorf("system prompt is missing %q", want)
+		}
+	}
+}
+
 func TestArticleGeneration_EmptyResponseIsError(t *testing.T) {
 	openRouter := &mockOpenRouterService{
 		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {

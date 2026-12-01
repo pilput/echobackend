@@ -18,6 +18,7 @@ type Routes struct {
 	cache               *cache.RedisCache
 	userHandler         *handler.UserHandler
 	authHandler         *handler.AuthHandler
+	webAuthHandler      *handler.WebAuthHandler
 	authMiddleware      *middleware.AuthMiddleware
 	userFollowHandler   *handler.UserFollowHandler
 	notificationHandler *handler.NotificationHandler
@@ -33,6 +34,7 @@ func NewRoutes(
 	redisCache *cache.RedisCache,
 	userHandler *handler.UserHandler,
 	authHandler *handler.AuthHandler,
+	webAuthHandler *handler.WebAuthHandler,
 	authMiddleware *middleware.AuthMiddleware,
 	userFollowHandler *handler.UserFollowHandler,
 	notificationHandler *handler.NotificationHandler,
@@ -47,6 +49,7 @@ func NewRoutes(
 		cache:               redisCache,
 		userHandler:         userHandler,
 		authHandler:         authHandler,
+		webAuthHandler:      webAuthHandler,
 		authMiddleware:      authMiddleware,
 		userFollowHandler:   userFollowHandler,
 		notificationHandler: notificationHandler,

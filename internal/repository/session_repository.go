@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	apperrors "echobackend/internal/apperror"
@@ -15,6 +16,8 @@ import (
 // Sessions form rotation chains ("families"): see model.Session.
 type SessionRepository interface {
 	CreateSession(ctx context.Context, s *model.Session) error
+	// GetSessionByRefreshToken returns apperror.ErrInvalidToken when no session
+	// has this token hash; any other error is a database failure.
 	GetSessionByRefreshToken(ctx context.Context, token string) (*model.Session, error)
 	// RotateSession marks currentID as rotated and inserts next in one
 	// transaction. It returns apperror.ErrSessionAlreadyRotated when a
@@ -48,6 +51,9 @@ func (r *sessionRepository) CreateSession(ctx context.Context, s *model.Session)
 func (r *sessionRepository) GetSessionByRefreshToken(ctx context.Context, token string) (*model.Session, error) {
 	var sess model.Session
 	if err := r.db.WithContext(ctx).Where("refresh_token = ?", token).First(&sess).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrInvalidToken
+		}
 		return nil, err
 	}
 	return &sess, nil

@@ -35,6 +35,7 @@ type AuthService interface {
 	RefreshToken(ctx context.Context, refreshToken, ipAddress, userAgent string) (string, string, *model.User, error)
 	ChangePassword(ctx context.Context, userID, currentPassword, newPassword, ipAddress, userAgent string) error
 	Logout(ctx context.Context, userID, refreshToken string) error
+	LogoutByRefreshToken(ctx context.Context, refreshToken string) (userID string, err error)
 	RevokeUserSessions(ctx context.Context, targetUserID, actorID, ipAddress, userAgent string) (int64, error)
 	RevokeAllSessions(ctx context.Context, actorID, ipAddress, userAgent string) (int64, error)
 	GetProfile(ctx context.Context, userID string) (*model.User, error)
@@ -317,7 +318,12 @@ func (s *authService) ResetPassword(ctx context.Context, token, password, ipAddr
 func (s *authService) RefreshToken(ctx context.Context, refreshToken, ipAddress, userAgent string) (string, string, *model.User, error) {
 	refreshTokenHash := tokenHash(refreshToken)
 	session, err := s.sessionRepo.GetSessionByRefreshToken(ctx, refreshTokenHash)
-	if err != nil || session == nil {
+	if err != nil {
+		// Only an unknown token is ErrInvalidToken. A database failure must
+		// stay distinct, or a web client would lose its session cookie to it.
+		return "", "", nil, err
+	}
+	if session == nil {
 		return "", "", nil, apperrors.ErrInvalidToken
 	}
 
@@ -482,6 +488,23 @@ func (s *authService) Logout(ctx context.Context, userID, refreshToken string) e
 		return nil //nolint:nilerr // logging out an unknown token is not an error
 	}
 	return s.sessionRepo.DeleteByFamilyID(ctx, session.FamilyID)
+}
+
+// LogoutByRefreshToken is Logout for web sessions, where the refresh token
+// itself (from its HttpOnly cookie) is the credential. It returns the session's
+// user ID, or "" for an unknown token, which is a no-op.
+func (s *authService) LogoutByRefreshToken(ctx context.Context, refreshToken string) (string, error) {
+	session, err := s.sessionRepo.GetSessionByRefreshToken(ctx, tokenHash(refreshToken))
+	if errors.Is(err, apperrors.ErrInvalidToken) || (err == nil && session == nil) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := s.sessionRepo.DeleteByFamilyID(ctx, session.FamilyID); err != nil {
+		return "", err
+	}
+	return session.UserID, nil
 }
 
 // RevokeUserSessions terminates every session belonging to one user and
