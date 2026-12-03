@@ -16,11 +16,23 @@ type PostComment struct {
 	PostID          string         `json:"post_id" gorm:"type:uuid;not null"`
 	ParentCommentID *string        `json:"parent_comment_id" gorm:"type:uuid;index"`
 	CreatedBy       string         `json:"created_by" gorm:"type:uuid;not null"`
+	// Status is visible, hidden or spam (CHECK post_comments_status_check).
+	// Public listings only return CommentStatusVisible.
+	Status      string     `json:"status" gorm:"type:varchar(16);not null;default:visible"`
+	ModeratedAt *time.Time `json:"moderated_at,omitempty"`
+	ModeratedBy *string    `json:"moderated_by,omitempty" gorm:"type:uuid"`
 
 	User          *userref.Ref `gorm:"foreignKey:CreatedBy" json:"user,omitempty"`
 	Post          *Post        `gorm:"foreignKey:PostID" json:"post,omitempty"`
 	ParentComment *PostComment `gorm:"foreignKey:ParentCommentID" json:"parent_comment,omitempty"`
 }
+
+// Comment moderation statuses, matching post_comments_status_check.
+const (
+	CommentStatusVisible = "visible"
+	CommentStatusHidden  = "hidden"
+	CommentStatusSpam    = "spam"
+)
 
 func (PostComment) TableName() string {
 	return "post_comments"

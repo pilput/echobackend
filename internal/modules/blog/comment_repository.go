@@ -37,7 +37,7 @@ func (r *commentRepository) GetCommentsByPostID(ctx context.Context, postID stri
 	// Get all comments with user information
 	if err := r.db.WithContext(ctx).
 		Preload("User", userref.PreloadBrief).
-		Where("post_id = ?", postID).
+		Where("post_id = ? AND status = ?", postID, CommentStatusVisible).
 		Order("created_at DESC").
 		Find(&comments).Error; err != nil {
 		return nil, err
