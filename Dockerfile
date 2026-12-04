@@ -14,9 +14,12 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o bin/main cmd/main.go
 # --- Final Stage ---
 FROM alpine:3.24.4
 
-# Install CA certificates for TLS connections (S3, Redis, external APIs)
-# and wget for the Docker HEALTHCHECK below.
-RUN apk add --no-cache ca-certificates wget
+# Upgrade base packages first so security fixes published after the base
+# image was cut (busybox, openssl, ...) land in our image; then install CA
+# certificates for TLS connections (S3, Redis, external APIs) and wget for
+# the Docker HEALTHCHECK below.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates wget
 
 # Create a non-root user
 RUN addgroup -S appgroup && adduser -S -G appgroup appuser
