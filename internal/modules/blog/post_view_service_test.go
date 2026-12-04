@@ -208,9 +208,6 @@ func TestPostViewService_RecordView_MarksAlreadyViewedFromDB(t *testing.T) {
 
 const browserUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
 
-//go:fix inline
-func strPtr(s string) *string { return new(s) }
-
 func TestPostViewService_RecordView_IgnoresBots(t *testing.T) {
 	ctx := context.Background()
 	// Nothing is stubbed: any repo access would panic.

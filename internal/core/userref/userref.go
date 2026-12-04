@@ -10,8 +10,8 @@ import "gorm.io/gorm"
 // GORM's soft-delete scope, so deleted users are never preloaded — the same
 // behaviour as preloading model.User.
 type Ref struct {
-	ID        string         `gorm:"type:uuid;primaryKey"`
-	Username  *string        `gorm:"type:varchar(255)"`
+	ID        string  `gorm:"type:uuid;primaryKey"`
+	Username  *string `gorm:"type:varchar(255)"`
 	Image     *string
 	DeletedAt gorm.DeletedAt `gorm:"index"`
 }
