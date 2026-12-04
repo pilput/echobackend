@@ -175,7 +175,7 @@ func TestPostViewService_RecordView_CachesViewedMarker(t *testing.T) {
 	}
 	svc := NewPostViewService(viewRepo, &mockPostRepo{}, &mockPostLikeRepo{}, cache)
 
-	if err := svc.RecordView(ctx, "post-1", "user-1", nil, strPtr(browserUA)); err != nil {
+	if err := svc.RecordView(ctx, "post-1", "user-1", nil, new(browserUA)); err != nil {
 		t.Fatalf("first RecordView: %v", err)
 	}
 	if creates != 1 {
@@ -185,7 +185,7 @@ func TestPostViewService_RecordView_CachesViewedMarker(t *testing.T) {
 	// Second view must be answered from the cache without touching the DB.
 	viewRepo.hasUserViewedPostFn = nil
 	viewRepo.createViewFn = nil
-	if err := svc.RecordView(ctx, "post-1", "user-1", nil, strPtr(browserUA)); err != nil {
+	if err := svc.RecordView(ctx, "post-1", "user-1", nil, new(browserUA)); err != nil {
 		t.Fatalf("second RecordView: %v", err)
 	}
 }
@@ -198,7 +198,7 @@ func TestPostViewService_RecordView_MarksAlreadyViewedFromDB(t *testing.T) {
 	}
 	svc := NewPostViewService(viewRepo, &mockPostRepo{}, &mockPostLikeRepo{}, cache)
 
-	if err := svc.RecordView(ctx, "post-1", "user-1", nil, strPtr(browserUA)); err != nil {
+	if err := svc.RecordView(ctx, "post-1", "user-1", nil, new(browserUA)); err != nil {
 		t.Fatalf("RecordView: %v", err)
 	}
 	if _, ok := cache.store[cache.BuildKey("post_view", "post-1", "user-1")]; !ok {
@@ -208,14 +208,15 @@ func TestPostViewService_RecordView_MarksAlreadyViewedFromDB(t *testing.T) {
 
 const browserUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
 
-func strPtr(s string) *string { return &s }
+//go:fix inline
+func strPtr(s string) *string { return new(s) }
 
 func TestPostViewService_RecordView_IgnoresBots(t *testing.T) {
 	ctx := context.Background()
 	// Nothing is stubbed: any repo access would panic.
 	svc := NewPostViewService(&mockPostViewRepo{}, &mockPostRepo{}, &mockPostLikeRepo{}, &fakePostViewCache{store: map[string]any{}})
-	for _, ua := range []*string{nil, strPtr(""), strPtr("curl/8.5.0"), strPtr("Googlebot/2.1")} {
-		if err := svc.RecordView(ctx, "post-1", "", strPtr("203.0.113.5"), ua); err != nil {
+	for _, ua := range []*string{nil, new(""), new("curl/8.5.0"), new("Googlebot/2.1")} {
+		if err := svc.RecordView(ctx, "post-1", "", new("203.0.113.5"), ua); err != nil {
 			t.Fatalf("RecordView(bot): %v", err)
 		}
 	}
@@ -241,7 +242,7 @@ func TestPostViewService_RecordView_AnonymousDedup(t *testing.T) {
 	}
 	svc := NewPostViewService(viewRepo, &mockPostRepo{}, &mockPostLikeRepo{}, cache)
 
-	if err := svc.RecordView(ctx, "post-1", "", strPtr("203.0.113.5"), strPtr(browserUA)); err != nil {
+	if err := svc.RecordView(ctx, "post-1", "", new("203.0.113.5"), new(browserUA)); err != nil {
 		t.Fatalf("RecordView: %v", err)
 	}
 	if created == nil || created.UserID != nil || *created.IPAddress != "203.0.113.5" || *created.UserAgent != browserUA {
@@ -264,7 +265,7 @@ func TestPostViewService_RecordView_AnonymousDedup(t *testing.T) {
 	// A repeat view is answered from the marker without touching the DB.
 	viewRepo.hasAnonymousViewedSinceFn = nil
 	viewRepo.createViewFn = nil
-	if err := svc.RecordView(ctx, "post-1", "", strPtr("203.0.113.5"), strPtr(browserUA)); err != nil {
+	if err := svc.RecordView(ctx, "post-1", "", new("203.0.113.5"), new(browserUA)); err != nil {
 		t.Fatalf("repeat RecordView: %v", err)
 	}
 }

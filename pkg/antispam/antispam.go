@@ -5,6 +5,7 @@ package antispam
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -47,12 +48,7 @@ var bannedKeywords = []string{
 // (case-insensitive, surrounding whitespace ignored).
 func IsPromoTag(name string) bool {
 	lower := strings.ToLower(strings.TrimSpace(name))
-	for _, promo := range PromoTagNames {
-		if lower == promo {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(PromoTagNames, lower)
 }
 
 // BannedKeyword returns the first banned phrase found in any of texts, or ""
