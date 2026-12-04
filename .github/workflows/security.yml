@@ -13,12 +13,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  TRIVY_VERSION: latest
+
 permissions:
   contents: read
 
 jobs:
   # Pinned to a commit SHA (v0.36.0): trivy-action tags were hijacked in a
   # March 2026 supply-chain attack, so never reference it by a mutable tag.
+  # The Trivy binary follows `latest` (the action's default, v0.70.0, lags
+  # upstream). Trade-off: a compromised Trivy release would run here unpinned.
   trivy-fs:
     name: Repo scan (Trivy - deps, secrets, Dockerfile)
     runs-on: ubuntu-latest
@@ -29,6 +34,7 @@ jobs:
       - name: Trivy filesystem scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: ${{ env.TRIVY_VERSION }}
           scan-type: fs
           scan-ref: .
           scanners: vuln,secret,misconfig
@@ -60,6 +66,7 @@ jobs:
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: ${{ env.TRIVY_VERSION }}
           scan-type: image
           image-ref: echobackend:scan
           scanners: vuln,secret
