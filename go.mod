@@ -13,7 +13,7 @@ require (
 	github.com/kovidgoyal/imaging v1.9.0
 	github.com/labstack/echo/v5 v5.4.7
 	github.com/redis/go-redis/v9 v9.24.1
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
 )
