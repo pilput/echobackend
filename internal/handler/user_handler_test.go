@@ -49,7 +49,7 @@ func (m *mockUserService) GetByUsername(ctx context.Context, username string) (*
 	m.called = true
 	return &dto.UserResponse{}, nil
 }
-func (m *mockUserService) GetUsers(ctx context.Context, offset int, limit int, deletedFilter dto.UserDeletedFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*dto.UserResponse, int64, error) {
+func (m *mockUserService) GetUsers(ctx context.Context, offset int, limit int, filter dto.UserListFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*dto.UserResponse, int64, error) {
 	m.called = true
 	return []*dto.UserResponse{}, 0, nil
 }

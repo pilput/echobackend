@@ -30,8 +30,8 @@ aiGenerateArticle:
 
       Zero or more `ai_chunk` events come first, then exactly one of `ai_complete` or
       `error`. The stream always terminates with `data: [DONE]`, including after an `error`
-      event. `error` data is the upstream provider's message or "OpenRouter returned an
-      empty response".
+      event. `error` data is "OpenRouter returned an empty response" or the generic "AI
+      generation failed. Please try again later." (the provider's message is only logged).
 
       Super admins only for now (rollout): other authenticated users get 403
       "Insufficient privileges". Admin status is read from the database.

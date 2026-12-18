@@ -169,7 +169,7 @@ func TestArticleGeneration_ListModels(t *testing.T) {
 func TestArticleGeneration_UsesRequestedModel(t *testing.T) {
 	var gotModel string
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			gotModel = *model
 			return fakeArticleStream([]string{"x"}, nil)
 		},

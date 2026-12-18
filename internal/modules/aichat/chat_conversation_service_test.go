@@ -87,7 +87,7 @@ func (m *mockChatConversationRepo) DeleteMessage(ctx context.Context, id, userID
 }
 
 type mockOpenRouterService struct {
-	generateStreamFn   func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error)
+	generateStreamFn   func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error)
 	generateResponseFn func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (*openrouter.Response, error)
 	listModelsFn       func(ctx context.Context) ([]openrouter.Model, error)
 }
@@ -106,9 +106,9 @@ func (m *mockOpenRouterService) ListModels(ctx context.Context) ([]openrouter.Mo
 	return nil, nil
 }
 
-func (m *mockOpenRouterService) GenerateStream(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+func (m *mockOpenRouterService) GenerateStream(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 	if m.generateStreamFn != nil {
-		return m.generateStreamFn(ctx, messages, model, temperature)
+		return m.generateStreamFn(ctx, messages, model, temperature, maxTokens)
 	}
 	return nil, nil, nil
 }
@@ -230,7 +230,7 @@ func TestCreateStreamingMessage_ForwardsAllChunksToClient(t *testing.T) {
 	}
 
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			chunks := make(chan openrouter.Delta, 3)
 			usageCh := make(chan openrouter.Usage, 1)
 			errCh := make(chan error, 1)
@@ -374,7 +374,7 @@ func TestCreateStreamingMessage_AIUnavailableReturnsFallback(t *testing.T) {
 
 	repo := ownedConversationRepo("user-1", "conv-1", "New conversation")
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			t.Fatal("OpenRouter must not be called without an API key")
 			return nil, nil, nil
 		},
@@ -406,7 +406,7 @@ func TestCreateStreamingMessage_SaveFailureSendsGenericError(t *testing.T) {
 		return message, nil
 	}
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			chunks := make(chan openrouter.Delta, 1)
 			usageCh := make(chan openrouter.Usage)
 			errCh := make(chan error)

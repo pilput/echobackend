@@ -12,6 +12,8 @@ import (
 type BookmarkRepository interface {
 	FindBookmarkByUserAndPost(ctx context.Context, userID, postID string) (*PostBookmark, error)
 	FindBookmarkByID(ctx context.Context, id, userID string) (*PostBookmark, error)
+	// CreateBookmark returns ErrAlreadyBookmarked when the user already
+	// bookmarked the post.
 	CreateBookmark(ctx context.Context, bookmark *PostBookmark) error
 	DeleteBookmark(ctx context.Context, id string) error
 	UpdateBookmark(ctx context.Context, bookmark *PostBookmark) error
@@ -73,6 +75,9 @@ func (r *bookmarkRepository) FindBookmarkByID(ctx context.Context, id, userID st
 
 func (r *bookmarkRepository) CreateBookmark(ctx context.Context, bookmark *PostBookmark) error {
 	if err := r.db.WithContext(ctx).Create(bookmark).Error; err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return ErrAlreadyBookmarked
+		}
 		return fmt.Errorf("failed to create bookmark: %w", err)
 	}
 	return nil

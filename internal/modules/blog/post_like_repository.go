@@ -3,12 +3,14 @@ package blog
 import (
 	"context"
 	"echobackend/internal/core/userref"
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
 )
 
 type PostLikeRepository interface {
+	// CreateLike returns ErrAlreadyLiked when the user already likes the post.
 	CreateLike(ctx context.Context, like *PostLike) error
 	DeleteLike(ctx context.Context, postID, userID string) error
 	GetLikesByPostID(ctx context.Context, postID string, limit, offset int) ([]*PostLike, int64, error)
@@ -30,7 +32,12 @@ func NewPostLikeRepository(db *gorm.DB) PostLikeRepository {
 }
 
 func (r *postLikeRepository) CreateLike(ctx context.Context, like *PostLike) error {
-	return r.db.WithContext(ctx).Create(like).Error
+	err := r.db.WithContext(ctx).Create(like).Error
+	// Unique (post_id, user_id): a concurrent double-click lost the race.
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return ErrAlreadyLiked
+	}
+	return err
 }
 
 func (r *postLikeRepository) DeleteLike(ctx context.Context, postID, userID string) error {

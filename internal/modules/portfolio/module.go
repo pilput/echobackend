@@ -21,8 +21,10 @@ type Deps struct {
 	DB *gorm.DB
 	// Cache may be nil (Redis disabled); every consumer is nil-safe.
 	Cache *cache.RedisCache
-	// RapidAPIKey may be empty; market lookups then degrade instead of failing.
-	RapidAPIKey string
+	// The RapidAPI keys may be empty; market lookups then degrade instead of
+	// failing.
+	RapidAPIQuoteKey string
+	RapidAPIIDXKey   string
 }
 
 // Module holds the wired portfolio handlers.
@@ -35,8 +37,8 @@ type Module struct {
 // New wires the module's repositories, services and handlers.
 func New(deps Deps) *Module {
 	// Market quotes: RapidAPI behind the shared Redis caching decorator.
-	quoteClient := market.NewCachedQuoteClient(market.NewRapidAPIQuoteClient(deps.RapidAPIKey, nil), deps.Cache)
-	idxClient := market.NewRapidAPIIDXClient(deps.RapidAPIKey, nil)
+	quoteClient := market.NewCachedQuoteClient(market.NewRapidAPIQuoteClient(deps.RapidAPIQuoteKey, nil), deps.Cache)
+	idxClient := market.NewRapidAPIIDXClient(deps.RapidAPIIDXKey, nil)
 
 	holdingService := NewHoldingService(NewHoldingRepository(deps.DB), quoteClient, deps.Cache)
 	exchangeRateService := NewExchangeRateService(quoteClient, deps.Cache)

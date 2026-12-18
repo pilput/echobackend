@@ -87,7 +87,7 @@ func TestBuildArticleUserPrompt(t *testing.T) {
 
 func TestArticleGeneration_UnavailableNeverCallsOpenRouter(t *testing.T) {
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			t.Fatal("OpenRouter must not be called when AI is unavailable")
 			return nil, nil, nil
 		},
@@ -119,7 +119,7 @@ func TestArticleGeneration_StreamsChunksThenComplete(t *testing.T) {
 	var gotModel string
 	var gotTemp float64
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			gotMessages, gotTemp = messages, temperature
 			if model != nil {
 				gotModel = *model
@@ -176,7 +176,7 @@ func TestArticleSystemPromptDescribesDiagramFormat(t *testing.T) {
 
 func TestArticleGeneration_EmptyResponseIsError(t *testing.T) {
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			return fakeArticleStream(nil, nil)
 		},
 	}
@@ -194,7 +194,7 @@ func TestArticleGeneration_EmptyResponseIsError(t *testing.T) {
 func TestArticleGeneration_ForwardsUpstreamError(t *testing.T) {
 	upstream := errors.New(`OpenRouter API error: 429 {"error":{"message":"Rate limited"}}`)
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			return fakeArticleStream([]string{"partial"}, upstream)
 		},
 	}
@@ -212,7 +212,7 @@ func TestArticleGeneration_ForwardsUpstreamError(t *testing.T) {
 func TestArticleGeneration_StopsOnContextCancel(t *testing.T) {
 	upstreamChunks := make(chan openrouter.Delta)
 	openRouter := &mockOpenRouterService{
-		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
+		generateStreamFn: func(ctx context.Context, messages []openrouter.Message, model *string, temperature float64, maxTokens int) (<-chan openrouter.Delta, <-chan openrouter.Usage, <-chan error) {
 			usageCh := make(chan openrouter.Usage)
 			errCh := make(chan error)
 			go func() {
@@ -240,5 +240,13 @@ func TestArticleGeneration_StopsOnContextCancel(t *testing.T) {
 	}
 	if _, ok := <-complete; ok {
 		t.Fatal("complete must be empty after cancellation")
+	}
+}
+
+func TestArticleMaxTokens(t *testing.T) {
+	for length, want := range map[string]int{"short": 8_000, "medium": 12_000, "": 12_000, "long": 16_000} {
+		if got := articleMaxTokens(&GenerateArticleRequest{Length: length}); got != want {
+			t.Errorf("articleMaxTokens(%q) = %d, want %d", length, got, want)
+		}
 	}
 }

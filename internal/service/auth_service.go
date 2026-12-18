@@ -408,11 +408,11 @@ func (s *authService) issueRotatedToken(
 	if rotateFrom != nil {
 		err = s.sessionRepo.RotateSession(ctx, rotateFrom.ID, next)
 		if errors.Is(err, apperrors.ErrSessionAlreadyRotated) {
-			// A concurrent refresh rotated this row between our read and our
-			// write. With a grace window configured that is the same benign
-			// race handled above, so mint a sibling instead of failing.
-			if s.refreshTokenGrace <= 0 {
-				return "", "", nil, apperrors.ErrInvalidToken
+			// Between our read and our write a concurrent refresh rotated this
+			// row, or a logout/revoke deleted it. Only the former is the benign
+			// race handled above; a revoked session must not come back.
+			if err := s.ensureRotatedWithinGrace(ctx, rotateFrom); err != nil {
+				return "", "", nil, err
 			}
 			err = s.sessionRepo.CreateSession(ctx, next)
 		}
@@ -427,6 +427,26 @@ func (s *authService) issueRotatedToken(
 	s.activityService.LogActivity(ctx, &user.ID, model.ActivityTokenRefresh, model.StatusSuccess, ipAddress, userAgent, nil, nil)
 
 	return accessToken, nextToken, user, nil
+}
+
+// ensureRotatedWithinGrace re-reads a session that could not be rotated and
+// returns ErrInvalidToken unless it still exists, was rotated inside the grace
+// window and its family is still within its absolute lifetime.
+func (s *authService) ensureRotatedWithinGrace(ctx context.Context, session *model.Session) error {
+	if s.refreshTokenGrace <= 0 {
+		return apperrors.ErrInvalidToken
+	}
+	latest, err := s.sessionRepo.GetSessionByRefreshToken(ctx, session.RefreshToken)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	if latest == nil || !latest.Rotated() ||
+		now.After(latest.RotatedAt.Add(s.refreshTokenGrace)) ||
+		now.After(latest.AbsoluteExpiresAt) {
+		return apperrors.ErrInvalidToken
+	}
+	return nil
 }
 
 // pruneExpiredSessions drops the user's dead rows. Rotation appends a row per

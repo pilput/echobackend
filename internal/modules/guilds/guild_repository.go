@@ -3,6 +3,7 @@ package guilds
 import (
 	"context"
 	"echobackend/internal/core/userref"
+	"echobackend/internal/platform/database"
 	"errors"
 	"fmt"
 	"strings"
@@ -108,8 +109,8 @@ func (r *guildRepository) ListPublicGuilds(ctx context.Context, search string, l
 		// ILIKE with a leading wildcard cannot use the btree index; acceptable
 		// while the directory is small, revisit with pg_trgm when it is not.
 		// Postgres treats backslash as the escape character by default, which
-		// is what escapeLikePattern doubles up.
-		pattern := "%" + escapeLikePattern(search) + "%"
+		// is what database.EscapeLike doubles up.
+		pattern := "%" + database.EscapeLike(search) + "%"
 		query = query.Where("name ILIKE ? OR slug ILIKE ?", pattern, pattern)
 	}
 
@@ -236,16 +237,4 @@ func (r *guildRepository) ListMembers(ctx context.Context, guildID string, limit
 		return nil, 0, fmt.Errorf("failed to fetch guild members: %w", err)
 	}
 	return members, total, nil
-}
-
-// escapeLikePattern neutralises the LIKE wildcards in user input so that a
-// search for "100%" does not match everything. Postgres uses backslash as the
-// default LIKE escape character.
-func escapeLikePattern(s string) string {
-	r := strings.NewReplacer(
-		"\\", "\\\\",
-		"%", "\\%",
-		"_", "\\_",
-	)
-	return r.Replace(s)
 }

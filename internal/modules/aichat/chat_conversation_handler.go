@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -367,23 +366,20 @@ func writeSSE(write func([]byte) error, payload any) error {
 	return write([]byte("data: " + string(data) + "\n\n"))
 }
 
+// msgAIGenerationFailed is what clients see when the AI provider fails. The
+// upstream detail (credit limits, key settings URLs, provider names) is only
+// logged.
+const msgAIGenerationFailed = "AI generation failed. Please try again later."
+
+// streamErrorMessage is the `error` event text for err. Only our own errors
+// are named; anything else gets the generic message. Callers log err.
 func streamErrorMessage(err error) string {
-	if err == nil {
-		return "Failed to generate AI response"
-	}
-	if errors.Is(err, ErrChatAIResponseSaveFailed) {
+	switch {
+	case errors.Is(err, ErrChatAIResponseSaveFailed):
 		return "Failed to save AI response"
+	case errors.Is(err, ErrAIEmptyResponse):
+		return ErrAIEmptyResponse.Error()
+	default:
+		return msgAIGenerationFailed
 	}
-	msg := err.Error()
-	if idx := strings.Index(msg, `{"error"`); idx >= 0 {
-		var payload struct {
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if json.Unmarshal([]byte(msg[idx:]), &payload) == nil && payload.Error.Message != "" {
-			return payload.Error.Message
-		}
-	}
-	return msg
 }

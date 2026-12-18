@@ -187,6 +187,8 @@ paths:
   /api/posts/me: {$ref: ./paths/post.yaml#/postsMe}
   /api/posts/me/analytics: {$ref: ./paths/post.yaml#/postsMeAnalytics}
   /api/posts/me/analytics/likes-by-month: {$ref: ./paths/post.yaml#/postsMeAnalyticsLikesByMonth}
+  /api/posts/me/comments: {$ref: ./paths/post.yaml#/postsMeComments}
+  /api/posts/me/comments/counts: {$ref: ./paths/post.yaml#/postsMeCommentsCounts}
   /api/posts/me/{id}: {$ref: ./paths/post.yaml#/postsMeById}
   /api/posts/feed/for-you: {$ref: ./paths/post.yaml#/postsFeedForYou}
   /api/posts/image: {$ref: ./paths/post.yaml#/postsImage}
@@ -197,6 +199,8 @@ paths:
   /api/posts/{id}: {$ref: ./paths/post.yaml#/postsById}
   /api/posts/{id}/comments: {$ref: ./paths/post.yaml#/postsByIdComments}
   /api/posts/{id}/comments/{comment_id}: {$ref: ./paths/post.yaml#/postsByIdCommentsByCommentId}
+  /api/posts/{id}/comments/{comment_id}/status: {$ref: ./paths/post.yaml#/postsByIdCommentsByCommentIdStatus}
+  /api/posts/{id}/comments/{comment_id}/reports: {$ref: ./paths/post.yaml#/postsByIdCommentsByCommentIdReports}
   /api/posts/{id}/view: {$ref: ./paths/post.yaml#/postsByIdView}
   /api/posts/{id}/views: {$ref: ./paths/post.yaml#/postsByIdViews}
   /api/posts/{id}/view-stats: {$ref: ./paths/post.yaml#/postsByIdViewStats}

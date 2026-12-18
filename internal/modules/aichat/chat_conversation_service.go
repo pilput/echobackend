@@ -2,7 +2,6 @@ package aichat
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -280,7 +279,7 @@ func (s *chatConversationService) createStreamingMessageInternal(ctx context.Con
 		}
 	}
 
-	upstreamChunks, usageCh, upstreamErrCh := s.openRouter.GenerateStream(ctx, toOpenRouterMessages(contextMessages), req.Model, normalizedTemperature(req.Temperature))
+	upstreamChunks, usageCh, upstreamErrCh := s.openRouter.GenerateStream(ctx, toOpenRouterMessages(contextMessages), req.Model, normalizedTemperature(req.Temperature), 0)
 	outChunks := make(chan openrouter.Delta)
 	complete := make(chan ChatMessageResponse, 1)
 	errCh := make(chan error, 1)
@@ -312,7 +311,7 @@ func (s *chatConversationService) createStreamingMessageInternal(ctx context.Con
 			usage = u
 		}
 		if content.Len() == 0 {
-			errCh <- errors.New("OpenRouter returned an empty response")
+			errCh <- ErrAIEmptyResponse
 			return
 		}
 		saved, err := s.SaveStreamingMessage(ctx, conversationID, userID, content.String(), req.Model, usage)

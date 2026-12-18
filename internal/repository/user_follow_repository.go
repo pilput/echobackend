@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	apperrors "echobackend/internal/apperror"
 	"echobackend/internal/dto"
@@ -52,7 +53,13 @@ func (r *userFollowRepository) Follow(ctx context.Context, followerID, following
 	// user_follows), so only the follow row is created here. The previous
 	// app-level gorm.Expr increments ran *in addition* to the triggers and
 	// double-counted every follow.
-	return r.db.WithContext(ctx).Create(follow).Error
+	err = r.db.WithContext(ctx).Create(follow).Error
+	// Unique active (follower_id, following_id): a concurrent double-click
+	// lost the race.
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return apperrors.ErrAlreadyFollowing
+	}
+	return err
 }
 
 func (r *userFollowRepository) Unfollow(ctx context.Context, followerID, followingID string) error {

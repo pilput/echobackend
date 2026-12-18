@@ -22,6 +22,22 @@ PostIdPath:
   required: true
   description: Post UUID.
   schema: {type: string, format: uuid}
+CommentIdPath:
+  name: comment_id
+  in: path
+  required: true
+  description: Comment UUID. Must belong to the post in the path.
+  schema: {type: string, format: uuid}
+MyCommentsPostIdQuery:
+  name: post_id
+  in: query
+  description: Only comments on this post.
+  schema: {type: string, format: uuid}
+MyCommentsSearchQuery:
+  name: search
+  in: query
+  description: Case-insensitive substring of the comment text.
+  schema: {type: string, maxLength: 200}
 ConversationIdPath:
   name: conversationId
   in: path

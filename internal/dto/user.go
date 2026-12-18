@@ -2,7 +2,10 @@ package dto
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"echobackend/internal/core/userref"
 	"echobackend/internal/model"
@@ -199,6 +202,50 @@ func ParseUserDeletedFilter(value string) (UserDeletedFilter, error) {
 	default:
 		return "", errors.New("deleted must be true, false, or all")
 	}
+}
+
+// UserRoleFilter is the super-admin filter of the admin user list.
+type UserRoleFilter string
+
+const (
+	UserRoleFilterAll   UserRoleFilter = ""
+	UserRoleFilterAdmin UserRoleFilter = "admin"
+	UserRoleFilterUser  UserRoleFilter = "user"
+)
+
+func ParseUserRoleFilter(value string) (UserRoleFilter, error) {
+	switch value {
+	case "", "all":
+		return UserRoleFilterAll, nil
+	case string(UserRoleFilterAdmin):
+		return UserRoleFilterAdmin, nil
+	case string(UserRoleFilterUser):
+		return UserRoleFilterUser, nil
+	default:
+		return "", errors.New("role must be all, admin, or user")
+	}
+}
+
+// MaxUserSearchLength caps the user list search text, in characters.
+const MaxUserSearchLength = 200
+
+// ParseUserSearch trims the search text and rejects one that is too long.
+func ParseUserSearch(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) > MaxUserSearchLength {
+		return "", fmt.Errorf("search must be at most %d characters", MaxUserSearchLength)
+	}
+	return value, nil
+}
+
+// UserListFilter narrows the admin user list; the zero value lists every
+// active user.
+type UserListFilter struct {
+	Deleted UserDeletedFilter
+	Role    UserRoleFilter
+	// Search is a case-insensitive substring of username, email, first or
+	// last name; empty means no search.
+	Search string
 }
 
 type UserListOrder string

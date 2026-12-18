@@ -78,6 +78,15 @@ var articleLengthWords = map[string]int{
 	"long":   1500,
 }
 
+// articleLengthMaxTokens caps the completion sent to OpenRouter: well above
+// the HTML for the target length, leaving room for reasoning models, but far
+// below a model's full output limit.
+var articleLengthMaxTokens = map[string]int{
+	"short":  8_000,
+	"medium": 12_000,
+	"long":   16_000,
+}
+
 type articleGenerationService struct {
 	openRouter openrouter.Client
 	config     *config.Config
@@ -130,7 +139,7 @@ func (s *articleGenerationService) GenerateArticleStream(ctx context.Context, re
 	if model == "" {
 		model = s.defaultModel()
 	}
-	upstreamChunks, usageCh, upstreamErrCh := s.openRouter.GenerateStream(ctx, buildArticleMessages(req), &model, articleTemperature)
+	upstreamChunks, usageCh, upstreamErrCh := s.openRouter.GenerateStream(ctx, buildArticleMessages(req), &model, articleTemperature, articleMaxTokens(req))
 	outChunks := make(chan string)
 	complete := make(chan GeneratedArticle, 1)
 	errCh := make(chan error, 1)
@@ -172,6 +181,15 @@ func (s *articleGenerationService) GenerateArticleStream(ctx context.Context, re
 	}()
 
 	return outChunks, complete, errCh, nil
+}
+
+// articleMaxTokens is the completion cap for the requested length; unknown or
+// blank falls back to the default length.
+func articleMaxTokens(req *GenerateArticleRequest) int {
+	if n, ok := articleLengthMaxTokens[strings.TrimSpace(req.Length)]; ok {
+		return n
+	}
+	return articleLengthMaxTokens[defaultArticleLength]
 }
 
 // buildArticleMessages returns the system + user messages sent to OpenRouter.

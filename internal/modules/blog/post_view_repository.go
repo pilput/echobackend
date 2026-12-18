@@ -2,12 +2,15 @@ package blog
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
 )
 
 type PostViewRepository interface {
+	// CreateView stores a view. A second view by the same logged-in user is a
+	// no-op.
 	CreateView(ctx context.Context, view *PostView) error
 	GetViewsByPostID(ctx context.Context, postID string, limit, offset int) ([]*PostView, int64, error)
 	GetViewStats(ctx context.Context, postID string) (*PostViewStats, error)
@@ -32,7 +35,13 @@ func NewPostViewRepository(db *gorm.DB) PostViewRepository {
 }
 
 func (r *postViewRepository) CreateView(ctx context.Context, view *PostView) error {
-	return r.db.WithContext(ctx).Create(view).Error
+	err := r.db.WithContext(ctx).Create(view).Error
+	// Unique (post_id, user_id) for logged-in viewers: a concurrent request
+	// already recorded this view.
+	if view.UserID != nil && errors.Is(err, gorm.ErrDuplicatedKey) {
+		return nil
+	}
+	return err
 }
 
 func (r *postViewRepository) GetViewsByPostID(ctx context.Context, postID string, limit, offset int) ([]*PostView, int64, error) {

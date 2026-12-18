@@ -169,9 +169,11 @@ type EmailConfig struct {
 
 // MarketDataConfig contains API keys for external financial data providers.
 type MarketDataConfig struct {
-	// RapidAPIKey is the X-RapidAPI-Key used for RapidAPI providers (IDX calendar, YH Finance quotes).
-	// Leave empty to disable external market data fetching.
-	RapidAPIKey string
+	// X-RapidAPI-Key per provider: YH Finance quotes and the IDX calendar.
+	// RAPIDAPI_KEY serves both; RAPIDAPI_QUOTE_KEY / RAPIDAPI_IDX_KEY override
+	// it. Leave empty to disable external market data fetching.
+	RapidAPIQuoteKey string
+	RapidAPIIDXKey   string
 }
 
 // Load reads configuration from environment variables with defaults.
@@ -253,7 +255,8 @@ func Load() (*Config, error) {
 			UseTLS:       envBool([]string{"SMTP_TLS"}, false),
 		},
 		MarketData: MarketDataConfig{
-			RapidAPIKey: envString([]string{"RAPIDAPI_KEY", "RAPIDAPI_IDX_KEY", "RAPIDAPI_QUOTE_KEY"}, ""),
+			RapidAPIQuoteKey: envString([]string{"RAPIDAPI_QUOTE_KEY", "RAPIDAPI_KEY", "RAPIDAPI_IDX_KEY"}, ""),
+			RapidAPIIDXKey:   envString([]string{"RAPIDAPI_IDX_KEY", "RAPIDAPI_KEY", "RAPIDAPI_QUOTE_KEY"}, ""),
 		},
 	}
 

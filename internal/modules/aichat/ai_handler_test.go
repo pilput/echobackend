@@ -133,7 +133,7 @@ func TestGenerateArticleStreamEndsWithDoneAfterError(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", status, raw)
 	}
-	assertInOrder(t, raw, []string{`"type":"ai_chunk"`, `{"data":"Rate limited","type":"error"}`, "data: [DONE]\n\n"})
+	assertInOrder(t, raw, []string{`"type":"ai_chunk"`, `{"data":"AI generation failed. Please try again later.","type":"error"}`, "data: [DONE]\n\n"})
 	if !strings.HasSuffix(raw, "data: [DONE]\n\n") || strings.Contains(raw, "ai_complete") {
 		t.Fatalf("stream must end with [DONE] and carry no ai_complete:\n%s", raw)
 	}

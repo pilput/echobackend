@@ -17,6 +17,21 @@ users:
         type: string
         enum: ['', 'false', 'true', all]
         default: ''
+    - name: role
+      in: query
+      description: |
+        `admin` returns super admins only, `user` everyone else. Empty or `all` returns
+        both. Any other value returns 400.
+      schema:
+        type: string
+        enum: ['', all, admin, user]
+        default: ''
+    - name: search
+      in: query
+      description: |
+        Case-insensitive substring of username, email, first or last name. Trimmed; more
+        than 200 characters returns 400.
+      schema: {type: string, maxLength: 200}
     responses:
       '200':
         description: |

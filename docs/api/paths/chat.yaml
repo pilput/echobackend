@@ -69,9 +69,9 @@ chatConversationsStream:
 
       After the first event come zero or more `ai_reasoning` / `ai_chunk` events, then exactly one of
       `ai_complete` or `error`. The stream always terminates with `data: [DONE]`, including
-      after an `error` event. `error` data is the upstream provider's message, "OpenRouter
-      returned an empty response", or "Failed to save AI response" when the reply could not
-      be stored (internal error details are never sent).
+      after an `error` event. `error` data is "OpenRouter returned an empty response",
+      "Failed to save AI response" when the reply could not be stored, or the generic "AI
+      generation failed. Please try again later." (provider and internal details are never sent).
 
       Streaming is unavailable when `OPENROUTER_API_KEY` is empty or no model resolves
       (neither `model` nor `OPENROUTER_DEFAULT_MODEL`). The endpoint then answers 201 with the
@@ -267,9 +267,9 @@ chatConversationsByConversationidMessagesStream:
 
       After the first event come zero or more `ai_reasoning` / `ai_chunk` events, then exactly one of
       `ai_complete` or `error`. The stream always terminates with `data: [DONE]`, including
-      after an `error` event. `error` data is the upstream provider's message, "OpenRouter
-      returned an empty response", or "Failed to save AI response" when the reply could not
-      be stored (internal error details are never sent).
+      after an `error` event. `error` data is "OpenRouter returned an empty response",
+      "Failed to save AI response" when the reply could not be stored, or the generic "AI
+      generation failed. Please try again later." (provider and internal details are never sent).
 
       Streaming is unavailable when `OPENROUTER_API_KEY` is empty or no model resolves
       (neither `model` nor `OPENROUTER_DEFAULT_MODEL`), or when `role` is not

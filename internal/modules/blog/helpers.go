@@ -50,7 +50,10 @@ func respondError(c *echo.Context, message string, err error) error {
 		return response.Forbidden(c, message)
 	case errors.Is(err, apperrors.ErrContentSpamRejected):
 		return respondSpamRejected(c, "Content rejected by anti-spam policy", "text", err)
+	case errors.Is(err, ErrCommentNoPendingReports):
+		return response.Conflict(c, message, err.Error())
 	case errors.Is(err, ErrEmptyPostID),
+		errors.Is(err, ErrCannotReportOwnComment),
 		errors.Is(err, apperrors.ErrDateRangeTooLarge):
 		return response.BadRequest(c, message, err)
 	default:

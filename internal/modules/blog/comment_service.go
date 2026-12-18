@@ -29,6 +29,22 @@ type CommentService interface {
 	UpdateComment(ctx context.Context, postID string, id string, content string, userID string) (*CommentResponse, error)
 	DeleteComment(ctx context.Context, postID string, id string, userID string, isAdmin bool) error
 	IsCommentAuthor(ctx context.Context, commentID string, userID string) error
+
+	// SetCommentStatus hides, marks as spam or restores a comment. Like the
+	// report methods below that take isAdmin, it is for the post's owner or a
+	// super admin; anyone else gets ErrCommentNotOwned.
+	SetCommentStatus(ctx context.Context, postID, id, status, userID string, isAdmin bool) (*ManagedCommentResponse, error)
+	// ListCommentsOnMyPosts pages the comments on every post of ownerID.
+	ListCommentsOnMyPosts(ctx context.Context, ownerID string, q MyPostCommentsQuery, limit, offset int) ([]*ManagedCommentResponse, int64, error)
+	// CountCommentsOnMyPosts counts them per status; q.Status is ignored.
+	CountCommentsOnMyPosts(ctx context.Context, ownerID string, q MyPostCommentsQuery) (*CommentStatusCounts, error)
+	// ReportComment reports a visible comment. A repeat report by the same
+	// user is accepted and ignored.
+	ReportComment(ctx context.Context, postID, id, reporterID string, req CreateCommentReportRequest) error
+	ListCommentReports(ctx context.Context, postID, id, userID string, isAdmin bool) ([]*CommentReportResponse, error)
+	// ResolveCommentReports settles every pending report of a comment, or
+	// returns ErrCommentNoPendingReports.
+	ResolveCommentReports(ctx context.Context, postID, id, status, userID string, isAdmin bool) (*ResolvedCommentReports, error)
 }
 
 type commentService struct {
@@ -153,19 +169,19 @@ func (s *commentService) UpdateComment(ctx context.Context, postID string, id st
 }
 
 // DeleteComment deletes a comment of postID (a comment of another post is
-// ErrCommentNotFound). Ownership is enforced unless isAdmin is true, in which
-// case a super admin may delete any comment (moderation).
+// ErrCommentNotFound). Its author and the post's owner may delete it; isAdmin
+// lets a super admin delete any comment (moderation).
 func (s *commentService) DeleteComment(ctx context.Context, postID string, id string, userID string, isAdmin bool) error {
 	comment, err := s.commentRepo.GetCommentByPostAndID(ctx, postID, id)
 	if err != nil {
 		return err
 	}
 
-	if !isAdmin && comment.CreatedBy != userID {
+	if !isAdmin && comment.CreatedBy != userID && !ownsCommentedPost(comment, userID) {
 		return ErrCommentNotOwned
 	}
 
-	return s.commentRepo.DeleteComment(ctx, id)
+	return s.commentRepo.DeleteComment(ctx, id, userID)
 }
 
 func (s *commentService) IsCommentAuthor(ctx context.Context, commentID string, userID string) error {

@@ -170,6 +170,69 @@ CommentEnvelope:
   - type: object
     properties:
       data: {$ref: '#/CommentResponse'}
+UpdateCommentStatusRequest:
+  type: object
+  required: [status]
+  properties:
+    status: {type: string, enum: [visible, hidden, spam]}
+ManagedCommentResponse:
+  description: A comment as the post owner or an admin sees it.
+  allOf:
+  - {$ref: '#/CommentResponse'}
+  - type: object
+    properties:
+      status: {type: string, enum: [visible, hidden, spam]}
+      moderated_at:
+        type: [string, 'null']
+        format: date-time
+      post:
+        type: object
+        properties:
+          id: {type: string, format: uuid}
+          title: {type: string}
+          slug: {type: string}
+      reports:
+        type: object
+        description: Pending reports only.
+        properties:
+          pending: {type: integer, format: int64}
+          reasons:
+            type: array
+            description: Distinct reasons, most frequent first.
+            items: {type: string}
+CommentStatusCounts:
+  type: object
+  description: |
+    `all` is the sum of the statuses. `reported` (a pending report, any status) overlaps them.
+  properties:
+    all: {type: integer, format: int64}
+    visible: {type: integer, format: int64}
+    hidden: {type: integer, format: int64}
+    spam: {type: integer, format: int64}
+    reported: {type: integer, format: int64}
+CommentReportResponse:
+  type: object
+  properties:
+    id: {type: string, format: uuid}
+    comment_id: {type: string, format: uuid}
+    reason: {type: string, enum: [spam, harassment, hate, nsfw, misinformation, other]}
+    details: {type: string}
+    status: {type: string, enum: [pending, reviewed, dismissed]}
+    created_at: {type: string, format: date-time}
+    reviewed_at:
+      type: [string, 'null']
+      format: date-time
+ResolveCommentReportsRequest:
+  type: object
+  required: [status]
+  properties:
+    status: {type: string, enum: [reviewed, dismissed]}
+ResolvedCommentReports:
+  type: object
+  properties:
+    comment_id: {type: string, format: uuid}
+    status: {type: string, enum: [reviewed, dismissed]}
+    resolved: {type: integer, format: int64, description: How many pending reports changed.}
 PostViewResponse:
   type: object
   properties:

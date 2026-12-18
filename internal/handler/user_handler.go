@@ -78,13 +78,22 @@ func (h *UserHandler) GetUsers(c *echo.Context) error {
 	if err != nil {
 		return response.BadRequest(c, "Invalid deleted filter", err)
 	}
+	roleFilter, err := dto.ParseUserRoleFilter(c.QueryParam("role"))
+	if err != nil {
+		return response.BadRequest(c, "Invalid role filter", err)
+	}
+	search, err := dto.ParseUserSearch(c.QueryParam("search"))
+	if err != nil {
+		return response.BadRequest(c, "Invalid search filter", err)
+	}
+	filter := dto.UserListFilter{Deleted: deletedFilter, Role: roleFilter, Search: search}
 
 	limit, offset := ParsePaginationParams(c, 10)
 
 	orderBy := dto.ParseUserListOrder(c.QueryParam("order_by"))
 	orderDesc := dto.ParseUserOrderDesc(c.QueryParam("order_direction"))
 
-	users, total, err := h.userService.GetUsers(c.Request().Context(), offset, limit, deletedFilter, orderBy, orderDesc)
+	users, total, err := h.userService.GetUsers(c.Request().Context(), offset, limit, filter, orderBy, orderDesc)
 	if err != nil {
 		return respondError(c, "Failed to retrieve users", err)
 	}

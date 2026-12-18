@@ -99,7 +99,9 @@ func (p *PriceString) UnmarshalJSON(data []byte) error {
 
 type Client interface {
 	GenerateResponse(ctx context.Context, messages []Message, model *string, temperature float64) (*Response, error)
-	GenerateStream(ctx context.Context, messages []Message, model *string, temperature float64) (<-chan Delta, <-chan Usage, <-chan error)
+	// GenerateStream streams a chat completion. maxTokens caps the completion
+	// (reasoning included); 0 leaves it to the model's own limit.
+	GenerateStream(ctx context.Context, messages []Message, model *string, temperature float64, maxTokens int) (<-chan Delta, <-chan Usage, <-chan error)
 	// ListModels fetches GET {base}/models, bounded by the client timeout.
 	ListModels(ctx context.Context) ([]Model, error)
 }
@@ -129,7 +131,7 @@ func NewClient(cfg config.OpenRouterConfig) Client {
 }
 
 func (c *client) GenerateResponse(ctx context.Context, messages []Message, model *string, temperature float64) (*Response, error) {
-	resp, err := c.callAPI(ctx, messages, model, false, temperature)
+	resp, err := c.callAPI(ctx, messages, model, false, temperature, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +148,7 @@ func (c *client) GenerateResponse(ctx context.Context, messages []Message, model
 // head, no line) for the client timeout.
 var errStreamTimedOut = errors.New("OpenRouter stream timed out")
 
-func (c *client) GenerateStream(ctx context.Context, messages []Message, model *string, temperature float64) (<-chan Delta, <-chan Usage, <-chan error) {
+func (c *client) GenerateStream(ctx context.Context, messages []Message, model *string, temperature float64, maxTokens int) (<-chan Delta, <-chan Usage, <-chan error) {
 	deltas := make(chan Delta)
 	usageCh := make(chan Usage, 1)
 	errCh := make(chan error, 1)
@@ -173,7 +175,7 @@ func (c *client) GenerateStream(ctx context.Context, messages []Message, model *
 			errCh <- err
 		}
 
-		resp, err := c.callAPI(streamCtx, messages, model, true, temperature)
+		resp, err := c.callAPI(streamCtx, messages, model, true, temperature, maxTokens)
 		if err != nil {
 			fail(err)
 			return
@@ -343,7 +345,7 @@ func (c *client) setHeaders(req *http.Request, apiKey string) {
 	}
 }
 
-func (c *client) callAPI(ctx context.Context, messages []Message, model *string, stream bool, temperature float64) (*http.Response, error) {
+func (c *client) callAPI(ctx context.Context, messages []Message, model *string, stream bool, temperature float64, maxTokens int) (*http.Response, error) {
 	apiKey := strings.TrimSpace(c.cfg.APIKey)
 	if apiKey == "" {
 		return nil, errors.New("OPENROUTER_API_KEY is not configured")
@@ -360,12 +362,19 @@ func (c *client) callAPI(ctx context.Context, messages []Message, model *string,
 		temperature = 0.7
 	}
 
-	body, err := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"model":       finalModel,
 		"messages":    messages,
 		"stream":      stream,
 		"temperature": temperature,
-	})
+	}
+	// Without max_tokens OpenRouter reserves the model's full output limit
+	// against the key's credit, which can reject a request that would only
+	// ever use a fraction of it.
+	if maxTokens > 0 {
+		payload["max_tokens"] = maxTokens
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode OpenRouter request: %w", err)
 	}

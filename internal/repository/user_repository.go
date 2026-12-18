@@ -8,6 +8,7 @@ import (
 	apperrors "echobackend/internal/apperror"
 	"echobackend/internal/dto"
 	"echobackend/internal/model"
+	"echobackend/internal/platform/database"
 
 	"gorm.io/gorm"
 )
@@ -15,7 +16,7 @@ import (
 type UserRepository interface {
 	Create(ctx context.Context, user *model.User) error
 	GetByID(ctx context.Context, id string, deletedOnly bool) (*model.User, error)
-	GetUsers(ctx context.Context, offset int, limit int, deletedFilter dto.UserDeletedFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*model.User, int64, error)
+	GetUsers(ctx context.Context, offset int, limit int, filter dto.UserListFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*model.User, int64, error)
 	GetUsersByEmail(ctx context.Context, email string) ([]*model.User, error)
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
 	GetByUsername(ctx context.Context, username string) (*model.User, error)
@@ -94,7 +95,31 @@ func (r *userRepository) GetByID(ctx context.Context, id string, deletedOnly boo
 	return &user, nil
 }
 
-func (r *userRepository) GetUsers(ctx context.Context, offset, limit int, deletedFilter dto.UserDeletedFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*model.User, int64, error) {
+// filterUsers is the WHERE part of GetUsers.
+func (r *userRepository) filterUsers(ctx context.Context, filter dto.UserListFilter) *gorm.DB {
+	query := r.db.WithContext(ctx).Model((*model.User)(nil))
+	switch filter.Deleted {
+	case dto.UserDeletedFilterOnly:
+		query = query.Unscoped().Where("deleted_at IS NOT NULL")
+	case dto.UserDeletedFilterAll:
+		query = query.Unscoped()
+	}
+	switch filter.Role {
+	case dto.UserRoleFilterAdmin:
+		query = query.Where("is_super_admin = TRUE")
+	case dto.UserRoleFilterUser:
+		// is_super_admin is nullable: NULL counts as a regular user.
+		query = query.Where("is_super_admin IS NOT TRUE")
+	}
+	if filter.Search != "" {
+		pattern := "%" + database.EscapeLike(filter.Search) + "%"
+		query = query.Where("(username ILIKE ? OR email ILIKE ? OR first_name ILIKE ? OR last_name ILIKE ?)",
+			pattern, pattern, pattern, pattern)
+	}
+	return query
+}
+
+func (r *userRepository) GetUsers(ctx context.Context, offset, limit int, filter dto.UserListFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*model.User, int64, error) {
 	var users []*model.User
 	var totalCount int64
 
@@ -105,13 +130,7 @@ func (r *userRepository) GetUsers(ctx context.Context, offset, limit int, delete
 		return nil, 0, errors.New("limit must be between 1 and 100")
 	}
 
-	query := r.db.WithContext(ctx).Model((*model.User)(nil))
-	switch deletedFilter {
-	case dto.UserDeletedFilterOnly:
-		query = query.Unscoped().Where("deleted_at IS NOT NULL")
-	case dto.UserDeletedFilterAll:
-		query = query.Unscoped()
-	}
+	query := r.filterUsers(ctx, filter)
 
 	if err := query.Count(&totalCount).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to count users: %w", err)
@@ -128,7 +147,7 @@ func (r *userRepository) GetUsers(ctx context.Context, offset, limit int, delete
 	case dto.UserListOrderLastLogged, dto.UserListOrderUsername, dto.UserListOrderEmail:
 		findQuery = findQuery.Order(string(orderBy) + " " + direction + " NULLS LAST")
 	default:
-		if deletedFilter == dto.UserDeletedFilterOnly {
+		if filter.Deleted == dto.UserDeletedFilterOnly {
 			findQuery = findQuery.Order("deleted_at DESC")
 		} else {
 			findQuery = findQuery.Order("created_at " + direction + " NULLS LAST")

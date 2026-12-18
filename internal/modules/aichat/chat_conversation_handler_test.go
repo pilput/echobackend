@@ -163,8 +163,8 @@ func TestStreamErrorMessage(t *testing.T) {
 		want string
 	}{
 		{ErrChatAIResponseSaveFailed, "Failed to save AI response"},
-		{errors.New(`OpenRouter API error: 429 {"error":{"message":"Rate limited"}}`), "Rate limited"},
-		{errors.New("OpenRouter returned an empty response"), "OpenRouter returned an empty response"},
+		{errors.New(`OpenRouter API error: 429 {"error":{"message":"Rate limited"}}`), msgAIGenerationFailed},
+		{ErrAIEmptyResponse, "OpenRouter returned an empty response"},
 	}
 	for _, tc := range cases {
 		if got := streamErrorMessage(tc.err); got != tc.want {

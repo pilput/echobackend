@@ -563,28 +563,57 @@ func TestAuthService_RefreshToken_ReuseWithinGraceIssuesSibling(t *testing.T) {
 	}
 }
 
-func TestAuthService_RefreshToken_LosingRaceFallsBackToSibling(t *testing.T) {
-	// RotateSession reports that a concurrent request already rotated the row.
-	var created *model.Session
-	sessionRepo := &mockSessionRepo{
-		getSessionByRefreshTokenFn: func(ctx context.Context, tokenHash string) (*model.Session, error) {
-			return liveSession("u-1"), nil
-		},
-		rotateSessionFn: func(ctx context.Context, currentID string, s *model.Session) error {
-			return apperrors.ErrSessionAlreadyRotated
-		},
-		createSessionFn: func(ctx context.Context, s *model.Session) error {
-			created = s
-			return nil
-		},
+func TestAuthService_RefreshToken_LosingRace(t *testing.T) {
+	rotatedAgo := func(d time.Duration) *model.Session {
+		s := liveSession("u-1")
+		at := time.Now().Add(-d)
+		s.RotatedAt = &at
+		return s
 	}
+	dbErr := errors.New("db down")
 
-	svc := refreshTestService(sessionRepo)
-	if _, _, _, err := svc.RefreshToken(context.Background(), "pl_token", "127.0.0.1", "test-agent"); err != nil {
-		t.Fatalf("expected the losing request to be served, got: %v", err)
+	// RotateSession matched no row; the second read tells why.
+	tests := []struct {
+		name      string
+		latest    *model.Session
+		latestErr error
+		wantErr   error
+	}{
+		{name: "concurrent refresh is served a sibling", latest: rotatedAgo(time.Second)},
+		{name: "concurrent logout deleted the row", latestErr: apperrors.ErrInvalidToken, wantErr: apperrors.ErrInvalidToken},
+		{name: "rotated before the grace window", latest: rotatedAgo(10 * time.Minute), wantErr: apperrors.ErrInvalidToken},
+		{name: "database error stays distinct", latestErr: dbErr, wantErr: dbErr},
 	}
-	if created == nil {
-		t.Fatal("expected a sibling session to be created after losing the race")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reads, created := 0, false
+			sessionRepo := &mockSessionRepo{
+				getSessionByRefreshTokenFn: func(ctx context.Context, hash string) (*model.Session, error) {
+					reads++
+					if reads == 1 {
+						return liveSession("u-1"), nil
+					}
+					if hash != tokenHash("pl_token") {
+						t.Errorf("re-read used hash %q", hash)
+					}
+					return tt.latest, tt.latestErr
+				},
+				rotateSessionFn: func(ctx context.Context, currentID string, s *model.Session) error {
+					return apperrors.ErrSessionAlreadyRotated
+				},
+				createSessionFn: func(ctx context.Context, s *model.Session) error {
+					created = true
+					return nil
+				},
+			}
+			_, _, _, err := refreshTestService(sessionRepo).RefreshToken(context.Background(), "pl_token", "127.0.0.1", "test-agent")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if created != (tt.wantErr == nil) {
+				t.Fatalf("sibling created = %v", created)
+			}
+		})
 	}
 }
 

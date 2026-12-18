@@ -94,6 +94,7 @@ func (m *Module) RegisterRoutes(api *echo.Group, g Guards) {
 func (m *Module) registerPostRoutes(api *echo.Group, g Guards) {
 	posts := api.Group("/posts")
 	reportRateLimit := appmiddleware.FixedWindowRateLimiterWithCache(m.cache, "posts:report", 10, time.Hour)
+	commentReportRateLimit := appmiddleware.FixedWindowRateLimiterWithCache(m.cache, "comments:report", 10, time.Hour)
 	// Creating posts is capped at the same 10/hour budget as reporting: cheap
 	// enough for legitimate authors, expensive enough to stop spam floods.
 	createPostRateLimit := appmiddleware.FixedWindowRateLimiterWithCache(m.cache, "posts:create", 10, time.Hour)
@@ -111,6 +112,8 @@ func (m *Module) registerPostRoutes(api *echo.Group, g Guards) {
 		posts.GET("/me", m.post.GetMyPosts, g.Auth)
 		posts.GET("/me/analytics", m.post.GetMyPostsAnalytics, g.Auth)
 		posts.GET("/me/analytics/likes-by-month", m.post.GetMyPostsLikesByMonth, g.Auth)
+		posts.GET("/me/comments", m.comment.GetCommentsOnMyPosts, g.Auth)
+		posts.GET("/me/comments/counts", m.comment.GetCommentCountsOnMyPosts, g.Auth)
 		posts.GET("/me/:id", m.post.GetMyPost, g.Auth)
 		posts.PUT("/me/:id", m.post.UpdateMyPost, g.Auth)
 		posts.DELETE("/me/:id", m.post.DeleteMyPost, g.Auth)
@@ -136,6 +139,10 @@ func (m *Module) registerPostRoutes(api *echo.Group, g Guards) {
 		posts.POST("/:id/comments", m.comment.CreateComment, g.Auth)
 		posts.PUT("/:id/comments/:comment_id", m.comment.UpdateComment, g.Auth)
 		posts.DELETE("/:id/comments/:comment_id", m.comment.DeleteComment, g.Auth)
+		posts.PATCH("/:id/comments/:comment_id/status", commentAction(m.comment.UpdateCommentStatus), g.Auth)
+		posts.POST("/:id/comments/:comment_id/reports", commentAction(m.comment.ReportComment), g.Auth, commentReportRateLimit)
+		posts.GET("/:id/comments/:comment_id/reports", commentAction(m.comment.ListCommentReports), g.Auth)
+		posts.PATCH("/:id/comments/:comment_id/reports", commentAction(m.comment.ResolveCommentReports), g.Auth)
 
 		// View routes
 		posts.POST("/:id/view", m.postView.RecordView, g.OptionalAuth, viewRateLimit)

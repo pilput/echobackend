@@ -264,6 +264,68 @@ postsMeAnalyticsLikesByMonth:
       '400': {$ref: ../responses.yaml#/BadRequest}
       '401': {$ref: ../responses.yaml#/Unauthorized}
       '500': {$ref: ../responses.yaml#/ServerError}
+postsMeComments:
+  get:
+    tags: [Comments]
+    summary: Comments on the caller's posts
+    description: |
+      Every status unless filtered, newest first. An invalid `post_id`, `status` or `search`
+      returns 422.
+    operationId: listMyPostComments
+    security:
+    - bearerAuth: []
+    parameters:
+    - {$ref: ../parameters.yaml#/MyCommentsPostIdQuery}
+    - name: status
+      in: query
+      description: "`reported` means any status with at least one pending report."
+      schema: {type: string, enum: [all, visible, hidden, spam, reported], default: all}
+    - {$ref: ../parameters.yaml#/MyCommentsSearchQuery}
+    - name: limit
+      in: query
+      description: Page size, capped at 100.
+      schema: {type: integer, default: 20, minimum: 1, maximum: 100}
+    - {$ref: ../parameters.yaml#/Offset}
+    responses:
+      '200':
+        description: Comments with pagination meta.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/PaginatedEnvelope}
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: ../schemas/post.yaml#/ManagedCommentResponse}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
+      '500': {$ref: ../responses.yaml#/ServerError}
+postsMeCommentsCounts:
+  get:
+    tags: [Comments]
+    summary: Comment counts per status on the caller's posts
+    operationId: countMyPostComments
+    security:
+    - bearerAuth: []
+    parameters:
+    - {$ref: ../parameters.yaml#/MyCommentsPostIdQuery}
+    - {$ref: ../parameters.yaml#/MyCommentsSearchQuery}
+    responses:
+      '200':
+        description: Counts.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+              - type: object
+                properties:
+                  data: {$ref: ../schemas/post.yaml#/CommentStatusCounts}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
+      '500': {$ref: ../responses.yaml#/ServerError}
 postsMeById:
   parameters:
   - {$ref: ../parameters.yaml#/PostIdPath}
@@ -558,7 +620,7 @@ postsByIdComments:
   - {$ref: ../parameters.yaml#/PostIdPath}
   get:
     tags: [Comments]
-    summary: Comments on a post
+    summary: Visible comments on a post
     operationId: getComments
     security: []
     responses:
@@ -601,10 +663,7 @@ postsByIdComments:
 postsByIdCommentsByCommentId:
   parameters:
   - {$ref: ../parameters.yaml#/PostIdPath}
-  - name: comment_id
-    in: path
-    required: true
-    schema: {type: string, format: uuid}
+  - {$ref: ../parameters.yaml#/CommentIdPath}
   put:
     tags: [Comments]
     summary: Edit a comment (owner only)
@@ -634,9 +693,10 @@ postsByIdCommentsByCommentId:
       '500': {$ref: ../responses.yaml#/ServerError}
   delete:
     tags: [Comments]
-    summary: Delete a comment (owner or super admin)
+    summary: Delete a comment (author, post owner or super admin)
     description: |
-      A super admin may delete any user's comment, for moderation. Both path
+      The post's owner may delete any comment on it and a super admin any
+      comment at all. Pending reports are marked `reviewed`. Both path
       IDs must be UUIDs (400). The comment must belong to post `{id}`;
       otherwise 404 `Comment not found`, checked before ownership.
     operationId: deleteComment
@@ -652,6 +712,128 @@ postsByIdCommentsByCommentId:
       '401': {$ref: ../responses.yaml#/Unauthorized}
       '403': {$ref: ../responses.yaml#/Forbidden}
       '404': {$ref: ../responses.yaml#/NotFound}
+      '500': {$ref: ../responses.yaml#/ServerError}
+postsByIdCommentsByCommentIdStatus:
+  parameters:
+  - {$ref: ../parameters.yaml#/PostIdPath}
+  - {$ref: ../parameters.yaml#/CommentIdPath}
+  patch:
+    tags: [Comments]
+    summary: Hide, mark as spam or restore a comment (post owner or super admin)
+    description: |
+      Only `visible` comments appear in the public listing. Setting `hidden` or `spam` also
+      marks the comment's pending reports `reviewed`; restoring leaves them pending. The
+      comment's own author gets 403 unless they own the post.
+    operationId: updateCommentStatus
+    security:
+    - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: ../schemas/post.yaml#/UpdateCommentStatusRequest}
+    responses:
+      '200':
+        description: Updated comment.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+              - type: object
+                properties:
+                  data: {$ref: ../schemas/post.yaml#/ManagedCommentResponse}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403': {$ref: ../responses.yaml#/Forbidden}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
+      '500': {$ref: ../responses.yaml#/ServerError}
+postsByIdCommentsByCommentIdReports:
+  parameters:
+  - {$ref: ../parameters.yaml#/PostIdPath}
+  - {$ref: ../parameters.yaml#/CommentIdPath}
+  post:
+    tags: [Comments]
+    summary: Report a comment
+    description: |
+      One report per user per comment: a repeat is accepted and ignored, with an identical
+      response. Reporting your own comment returns 400; a hidden or spam comment, or one on
+      a hidden post, is 404. Limited to 10 requests per hour per client IP.
+    operationId: reportComment
+    security:
+    - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: ../schemas/post.yaml#/CreatePostReportRequest}
+    responses:
+      '201':
+        description: Report accepted.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/EmptyEnvelope}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
+      '429': {$ref: ../responses.yaml#/RateLimited}
+      '500': {$ref: ../responses.yaml#/ServerError}
+  get:
+    tags: [Comments]
+    summary: Reports of a comment (post owner or super admin)
+    description: Up to 100 reports, pending first, then newest. Reporters are not disclosed.
+    operationId: listCommentReports
+    security:
+    - bearerAuth: []
+    responses:
+      '200':
+        description: Reports of the comment.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: ../schemas/post.yaml#/CommentReportResponse}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403': {$ref: ../responses.yaml#/Forbidden}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '500': {$ref: ../responses.yaml#/ServerError}
+  patch:
+    tags: [Comments]
+    summary: Settle a comment's pending reports (post owner or super admin)
+    description: Applies to every pending report; 409 when there is none.
+    operationId: resolveCommentReports
+    security:
+    - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: ../schemas/post.yaml#/ResolveCommentReportsRequest}
+    responses:
+      '200':
+        description: Reports settled.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+              - type: object
+                properties:
+                  data: {$ref: ../schemas/post.yaml#/ResolvedCommentReports}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403': {$ref: ../responses.yaml#/Forbidden}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '409': {$ref: ../responses.yaml#/Conflict}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
       '500': {$ref: ../responses.yaml#/ServerError}
 postsByIdView:
   post:

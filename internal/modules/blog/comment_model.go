@@ -34,6 +34,10 @@ const (
 	CommentStatusSpam    = "spam"
 )
 
+// CommentFilterReported is the extra status value of the owner listing: any
+// status, with at least one pending report.
+const CommentFilterReported = "reported"
+
 func (PostComment) TableName() string {
 	return "post_comments"
 }

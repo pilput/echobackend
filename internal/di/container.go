@@ -90,9 +90,10 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 	userStatsHandler := handler.NewUserStatsHandler(userStatsService)
 
 	portfolioModule := portfolio.New(portfolio.Deps{
-		DB:          db,
-		Cache:       redisCache,
-		RapidAPIKey: cfg.MarketData.RapidAPIKey,
+		DB:               db,
+		Cache:            redisCache,
+		RapidAPIQuoteKey: cfg.MarketData.RapidAPIQuoteKey,
+		RapidAPIIDXKey:   cfg.MarketData.RapidAPIIDXKey,
 	})
 
 	aichatModule := aichat.New(aichat.Deps{
