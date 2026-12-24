@@ -45,11 +45,27 @@ func (s *tagService) CreateTag(ctx context.Context, req *CreateTagRequest) (*Tag
 	if req.Name == "" {
 		return nil, ErrTagNameRequired
 	}
+	if err := s.ensureNameFree(ctx, req.Name, 0); err != nil {
+		return nil, err
+	}
 	tag := &Tag{Name: req.Name}
 	if err := s.tagRepo.Create(ctx, tag); err != nil {
 		return nil, err
 	}
 	return tag, nil
+}
+
+// ensureNameFree returns ErrTagNameTaken when a tag other than exceptID has
+// this name, ignoring case.
+func (s *tagService) ensureNameFree(ctx context.Context, name string, exceptID uint) error {
+	taken, err := s.tagRepo.NameTaken(ctx, name, exceptID)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrTagNameTaken
+	}
+	return nil
 }
 
 func (s *tagService) GetTags(ctx context.Context) ([]Tag, error) {
@@ -63,6 +79,9 @@ func (s *tagService) GetTagByID(ctx context.Context, id uint) (*Tag, error) {
 func (s *tagService) UpdateTag(ctx context.Context, id uint, req *UpdateTagRequest) (*Tag, error) {
 	if req.Name == "" {
 		return nil, ErrTagNameRequired
+	}
+	if err := s.ensureNameFree(ctx, req.Name, id); err != nil {
+		return nil, err
 	}
 	if err := s.tagRepo.Update(ctx, &Tag{ID: id, Name: req.Name}); err != nil {
 		return nil, err

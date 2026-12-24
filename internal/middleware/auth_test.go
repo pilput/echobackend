@@ -45,6 +45,10 @@ func (m *mockUserService) GetUsers(ctx context.Context, offset int, limit int, f
 	return nil, 0, nil
 }
 
+func (m *mockUserService) GetUsersForSitemap(ctx context.Context) ([]*dto.SitemapUser, error) {
+	return nil, nil
+}
+
 func (m *mockUserService) Delete(ctx context.Context, id string) error { return nil }
 
 func (m *mockUserService) Restore(ctx context.Context, id string) (*dto.UserResponse, error) {

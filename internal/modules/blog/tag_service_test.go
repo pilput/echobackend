@@ -188,3 +188,23 @@ func TestTagService_UpdateTag_ReturnsPersistedRow(t *testing.T) {
 		t.Fatalf("expected persisted created_at, got %+v", tag.CreatedAt)
 	}
 }
+
+func TestTagService_RejectsTakenName(t *testing.T) {
+	var excepted []uint
+	svc := NewTagService(&mockTagRepo{
+		nameTakenFn: func(_ context.Context, _ string, exceptID uint) (bool, error) {
+			excepted = append(excepted, exceptID)
+			return true, nil
+		},
+	})
+
+	if _, err := svc.CreateTag(context.Background(), &CreateTagRequest{Name: "React"}); !errors.Is(err, ErrTagNameTaken) {
+		t.Fatalf("create: expected ErrTagNameTaken, got %v", err)
+	}
+	if _, err := svc.UpdateTag(context.Background(), 7, &UpdateTagRequest{Name: "React"}); !errors.Is(err, ErrTagNameTaken) {
+		t.Fatalf("update: expected ErrTagNameTaken, got %v", err)
+	}
+	if len(excepted) != 2 || excepted[0] != 0 || excepted[1] != 7 {
+		t.Fatalf("excepted ids = %v, want [0 7]", excepted)
+	}
+}

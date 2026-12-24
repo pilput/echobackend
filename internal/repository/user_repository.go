@@ -18,6 +18,7 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id string, deletedOnly bool) (*model.User, error)
 	GetUsers(ctx context.Context, offset int, limit int, filter dto.UserListFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*model.User, int64, error)
 	GetUsersByEmail(ctx context.Context, email string) ([]*model.User, error)
+	GetUsersForSitemap(ctx context.Context, limit int) ([]*dto.SitemapUser, error)
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
 	GetByUsername(ctx context.Context, username string) (*model.User, error)
 	Update(ctx context.Context, user *model.User) error
@@ -160,6 +161,26 @@ func (r *userRepository) GetUsers(ctx context.Context, offset, limit int, filter
 	}
 
 	return users, totalCount, nil
+}
+
+// GetUsersForSitemap lists only users with at least one visible post, so
+// accounts that never published are not enumerable. updated_at also moves when
+// a new post is published, since the profile page lists posts.
+func (r *userRepository) GetUsersForSitemap(ctx context.Context, limit int) ([]*dto.SitemapUser, error) {
+	users := make([]*dto.SitemapUser, 0)
+	err := r.db.WithContext(ctx).Model((*model.User)(nil)).
+		Select("users.username, users.created_at, GREATEST(users.updated_at, MAX(posts.created_at)) AS updated_at").
+		Joins("INNER JOIN posts ON posts.created_by = users.id").
+		Where("users.username IS NOT NULL AND users.username <> ''").
+		Where("posts.published = ? AND posts.hidden_at IS NULL", true).
+		Group("users.id, users.username, users.created_at, users.updated_at").
+		Order("users.username ASC").
+		Limit(limit).
+		Find(&users).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to get users for sitemap: %w", err)
+	}
+	return users, nil
 }
 
 func (r *userRepository) GetUsersByEmail(ctx context.Context, email string) ([]*model.User, error) {

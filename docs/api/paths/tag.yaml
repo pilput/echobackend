@@ -22,6 +22,7 @@ tags:
   post:
     tags: [Tags]
     summary: Create a tag
+    description: A name already taken, ignoring case, returns 409.
     operationId: createTag
     security:
     - bearerAuth: []
@@ -38,6 +39,7 @@ tags:
             schema: {$ref: ../schemas/tag.yaml#/TagEnvelope}
       '400': {$ref: ../responses.yaml#/BadRequest}
       '401': {$ref: ../responses.yaml#/Unauthorized}
+      '409': {$ref: ../responses.yaml#/Conflict}
       '422': {$ref: ../responses.yaml#/ValidationFailed}
       '500': {$ref: ../responses.yaml#/ServerError}
 tagsTrending:
@@ -117,7 +119,8 @@ tagsById:
     summary: Rename a tag (admin)
     description: |
       Updates only `name` of an existing tag (`created_at` is kept). An id that
-      does not exist (including `0`) returns 404 and writes nothing.
+      does not exist (including `0`) returns 404 and writes nothing. A name
+      another tag already has, ignoring case, returns 409.
     operationId: updateTag
     security:
     - bearerAuth: []
@@ -136,6 +139,7 @@ tagsById:
       '401': {$ref: ../responses.yaml#/Unauthorized}
       '403': {$ref: ../responses.yaml#/Forbidden}
       '404': {$ref: ../responses.yaml#/NotFound}
+      '409': {$ref: ../responses.yaml#/Conflict}
       '422': {$ref: ../responses.yaml#/ValidationFailed}
       '500': {$ref: ../responses.yaml#/ServerError}
   delete:

@@ -6,6 +6,7 @@ func (r *Routes) setupUserRoutes(api *echo.Group) {
 	users := api.Group("/users")
 	{
 		// Public routes
+		users.GET("/sitemap", r.userHandler.GetUsersForSitemap)
 		users.GET("/username/:username", r.userHandler.GetByUsername)
 
 		// Authenticated routes

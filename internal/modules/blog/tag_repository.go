@@ -14,7 +14,11 @@ type TagRepository interface {
 	FindAll(ctx context.Context) ([]Tag, error)
 	FindByID(ctx context.Context, id uint) (*Tag, error)
 	FindByName(ctx context.Context, name string) (*Tag, error)
+	// FindOrCreateByName reuses an existing tag ignoring case.
 	FindOrCreateByName(ctx context.Context, name string) (*Tag, error)
+	// NameTaken reports whether a tag other than exceptID already has this
+	// name, ignoring case. An exceptID of 0 excludes nothing.
+	NameTaken(ctx context.Context, name string, exceptID uint) (bool, error)
 	GetTrendingTags(ctx context.Context, limit int) ([]*TrendingTagResponse, error)
 	GetTagsForSitemap(ctx context.Context, limit int) ([]*SitemapTag, error)
 	Update(ctx context.Context, tag *Tag) error
@@ -34,6 +38,10 @@ func (r *tagRepository) Create(ctx context.Context, tag *Tag) error {
 		return ErrTagNameRequired
 	}
 	result := r.db.WithContext(ctx).Create(tag)
+	// A concurrent create of the same name got past NameTaken first.
+	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
+		return ErrTagNameTaken
+	}
 	if result.Error != nil {
 		return fmt.Errorf("failed to create tag: %w", result.Error)
 	}
@@ -79,8 +87,36 @@ func (r *tagRepository) FindByName(ctx context.Context, name string) (*Tag, erro
 	return &tag, nil
 }
 
-// FindOrCreateByName returns the tag named name, inserting it if it does not
-// exist yet. Two requests submitting the same new tag concurrently both reach
+func (r *tagRepository) NameTaken(ctx context.Context, name string, exceptID uint) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&Tag{}).
+		Where("LOWER(name) = LOWER(?) AND id <> ?", name, exceptID).
+		Count(&count).Error
+	if err != nil {
+		return false, fmt.Errorf("failed to check tag name %s: %w", name, err)
+	}
+	return count > 0, nil
+}
+
+// findIgnoringCase returns the exact name if there is one, else the oldest tag
+// that differs only by case.
+func (r *tagRepository) findIgnoringCase(ctx context.Context, name string) (*Tag, error) {
+	var tag Tag
+	err := r.db.WithContext(ctx).
+		Where("LOWER(name) = LOWER(?)", name).
+		Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "name = ? DESC, id ASC", Vars: []any{name}}}).
+		Take(&tag).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrTagNotFound
+		}
+		return nil, fmt.Errorf("failed to find tag by name %s: %w", name, err)
+	}
+	return &tag, nil
+}
+
+// FindOrCreateByName returns the tag named name, ignoring case, inserting it if
+// there is none, so "React" doesn't create a twin of "react". Two requests submitting the same new tag concurrently both reach
 // the INSERT, so it carries ON CONFLICT DO NOTHING against idx_tags_name: the
 // loser writes nothing and gets no RETURNING row (leaving ID zero) instead of a
 // unique-violation error, and reads the winner's row back.
@@ -91,7 +127,7 @@ func (r *tagRepository) FindOrCreateByName(ctx context.Context, name string) (*T
 
 	// Fast path: existing tags are by far the common case, and this keeps the
 	// happy path free of write traffic.
-	tag, err := r.FindByName(ctx, name)
+	tag, err := r.findIgnoringCase(ctx, name)
 	if err == nil {
 		return tag, nil
 	}
@@ -177,6 +213,9 @@ func (r *tagRepository) Update(ctx context.Context, tag *Tag) error {
 		Model(&Tag{}).
 		Where("id = ?", tag.ID).
 		Update("name", tag.Name)
+	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
+		return ErrTagNameTaken
+	}
 	if result.Error != nil {
 		return fmt.Errorf("failed to update tag: %w", result.Error)
 	}

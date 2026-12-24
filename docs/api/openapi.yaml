@@ -165,6 +165,7 @@ paths:
   /api/auth/web/oauth/exchange: {$ref: ./paths/auth.yaml#/authWebOauthExchange}
   /api/users: {$ref: ./paths/user.yaml#/users}
   /api/users/stats: {$ref: ./paths/user.yaml#/usersStats}
+  /api/users/sitemap: {$ref: ./paths/user.yaml#/usersSitemap}
   /api/users/me: {$ref: ./paths/user.yaml#/usersMe}
   /api/users/me/image: {$ref: ./paths/user.yaml#/usersMeImage}
   /api/users/username/{username}: {$ref: ./paths/user.yaml#/usersUsernameByUsername}

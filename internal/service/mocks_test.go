@@ -33,6 +33,10 @@ type mockUserRepo struct {
 	checkUserByUsernameFn func(ctx context.Context, username string) error
 }
 
+func (m *mockUserRepo) GetUsersForSitemap(ctx context.Context, limit int) ([]*dto.SitemapUser, error) {
+	return nil, nil
+}
+
 func (m *mockUserRepo) Create(ctx context.Context, user *model.User) error {
 	if m.createFn != nil {
 		return m.createFn(ctx, user)

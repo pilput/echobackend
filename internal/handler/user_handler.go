@@ -102,6 +102,16 @@ func (h *UserHandler) GetUsers(c *echo.Context) error {
 	return response.SuccessWithMeta(c, "Successfully retrieved users", users, meta)
 }
 
+// GetUsersForSitemap is the public list of writers for the frontend's
+// /users/sitemap.xml.
+func (h *UserHandler) GetUsersForSitemap(c *echo.Context) error {
+	users, err := h.userService.GetUsersForSitemap(c.Request().Context())
+	if err != nil {
+		return respondError(c, "Failed to get users for sitemap", err)
+	}
+	return response.Success(c, "Successfully retrieved users for sitemap", users)
+}
+
 func (h *UserHandler) DeleteUser(c *echo.Context) error {
 	id := c.Param("id")
 	if !validator.IsValidUUID(id) {

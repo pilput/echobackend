@@ -22,6 +22,7 @@ var (
 	ErrPostNotHidden           = errors.New("post is not hidden")
 	ErrTagNotFound             = errors.New("tag not found")
 	ErrTagNameRequired         = errors.New("tag name is required")
+	ErrTagNameTaken            = errors.New("tag name already in use")
 	ErrTagNameEmpty            = errors.New("tag name cannot be empty")
 	ErrInvalidTagID            = errors.New("invalid tag ID")
 	ErrFileTooLarge            = errors.New("file size must not exceed 1 MB")

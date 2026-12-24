@@ -532,8 +532,8 @@ func (s *postService) GetPostsForSitemap(ctx context.Context, limit int) ([]*Sit
 }
 
 // normalizeTagNames trims each tag name, drops names that are empty after
-// trimming and removes exact (case-sensitive) duplicates, keeping the order in
-// which names first appear. Case is preserved. A non-nil input always yields a
+// trimming and keeps the first of names that differ only by case ("React",
+// "react"), in the order they appear. The kept name's case is preserved. A non-nil input always yields a
 // non-nil slice so an explicit empty tag list still clears a post's tags.
 func normalizeTagNames(names []string) []string {
 	if names == nil {
@@ -546,10 +546,11 @@ func normalizeTagNames(names []string) []string {
 		if name == "" {
 			continue
 		}
-		if _, dup := seen[name]; dup {
+		key := strings.ToLower(name)
+		if _, dup := seen[key]; dup {
 			continue
 		}
-		seen[name] = struct{}{}
+		seen[key] = struct{}{}
 		normalized = append(normalized, name)
 	}
 	return normalized

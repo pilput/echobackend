@@ -31,6 +31,9 @@ func (h *TagHandler) CreateTag(c *echo.Context) error {
 		if errors.Is(err, ErrTagNameRequired) {
 			return response.BadRequest(c, err.Error(), nil)
 		}
+		if errors.Is(err, ErrTagNameTaken) {
+			return response.Conflict(c, "Tag already exists", err.Error())
+		}
 		return response.InternalServerError(c, "Failed to create tag", err)
 	}
 
@@ -107,6 +110,9 @@ func (h *TagHandler) UpdateTag(c *echo.Context) error {
 		}
 		if errors.Is(err, ErrTagNotFound) || errors.Is(err, ErrInvalidTagID) {
 			return response.NotFound(c, "Tag not found", err)
+		}
+		if errors.Is(err, ErrTagNameTaken) {
+			return response.Conflict(c, "Tag already exists", err.Error())
 		}
 		return response.InternalServerError(c, "Failed to update tag", err)
 	}

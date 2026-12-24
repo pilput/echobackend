@@ -523,6 +523,30 @@ usersByIdFollowStats:
           application/json:
             schema: {$ref: ../schemas/envelope.yaml#/ErrorEnvelope}
       '500': {$ref: ../responses.yaml#/ServerError}
+usersSitemap:
+  get:
+    tags: [Users]
+    summary: Writers formatted for sitemap generation
+    description: |
+      Only users with at least one published, visible post, sorted by username
+      (at most 50,000). `updated_at` is the later of the account update and the
+      newest such post.
+    operationId: getUsersForSitemap
+    security: []
+    responses:
+      '200':
+        description: Sitemap entries.
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: ../schemas/user.yaml#/SitemapUser}
+      '500': {$ref: ../responses.yaml#/ServerError}
 usersStats:
   get:
     tags: [Users]

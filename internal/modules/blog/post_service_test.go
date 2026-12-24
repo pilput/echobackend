@@ -400,7 +400,7 @@ func TestNormalizeTagNames(t *testing.T) {
 		t.Fatalf("blank-only input: got %#v, want non-nil empty slice", got)
 	}
 	got := normalizeTagNames([]string{" rust ", "go", "rust", "", "  ", "Go", "go "})
-	want := []string{"rust", "go", "Go"}
+	want := []string{"rust", "go"}
 	if len(got) != len(want) {
 		t.Fatalf("got %#v, want %#v", got, want)
 	}

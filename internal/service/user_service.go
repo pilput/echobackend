@@ -19,6 +19,7 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id string, deletedOnly bool) (*model.User, error)
 	GetUsers(ctx context.Context, offset int, limit int, filter dto.UserListFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*model.User, int64, error)
 	GetByUsername(ctx context.Context, username string) (*model.User, error)
+	GetUsersForSitemap(ctx context.Context, limit int) ([]*dto.SitemapUser, error)
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
 	SoftDeleteByID(ctx context.Context, id string) error
 	RestoreByID(ctx context.Context, id string) error
@@ -33,6 +34,7 @@ type UserService interface {
 	GetMe(ctx context.Context, id string) (*dto.CurrentUserResponse, error)
 	GetByUsername(ctx context.Context, username string) (*dto.UserResponse, error)
 	GetUsers(ctx context.Context, offset int, limit int, filter dto.UserListFilter, orderBy dto.UserListOrder, orderDesc bool) ([]*dto.UserResponse, int64, error)
+	GetUsersForSitemap(ctx context.Context) ([]*dto.SitemapUser, error)
 	Delete(ctx context.Context, id string) error
 	Restore(ctx context.Context, id string) (*dto.UserResponse, error)
 	UploadAvatar(ctx context.Context, userID string, file *multipart.FileHeader) (string, error)
@@ -49,6 +51,9 @@ type userService struct {
 // frontend's own client-side size check.
 const maxAvatarImageSize = 5 * 1024 * 1024
 const avatarUploadPrefix = "users/avatars"
+
+// sitemapUsersLimit is the sitemap protocol's maximum of URLs per file.
+const sitemapUsersLimit = 50_000
 
 // maxAvatarDimension is the longest side, in pixels, of a stored avatar;
 // avatars render small and 512px covers 2x/3x displays.
@@ -106,6 +111,10 @@ func (s *userService) GetUsers(ctx context.Context, offset int, limit int, filte
 	}
 
 	return userResponses, total, nil
+}
+
+func (s *userService) GetUsersForSitemap(ctx context.Context) ([]*dto.SitemapUser, error) {
+	return s.userRepo.GetUsersForSitemap(ctx, sitemapUsersLimit)
 }
 
 func (s *userService) Delete(ctx context.Context, id string) error {

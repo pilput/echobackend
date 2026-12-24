@@ -164,6 +164,13 @@ func UserToCurrentUserResponse(u *model.User) *CurrentUserResponse {
 	}
 }
 
+// SitemapUser is one writer in the public sitemap.
+type SitemapUser struct {
+	Username  string     `json:"username"`
+	CreatedAt *time.Time `json:"created_at"`
+	UpdatedAt *time.Time `json:"updated_at"`
+}
+
 type CreateUserRequest struct {
 	Username  string `json:"username" validate:"required,min=3,max=30"`
 	Email     string `json:"email" validate:"required,email,max=255"`

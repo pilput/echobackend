@@ -165,6 +165,16 @@ FollowResponse:
   properties:
     is_following: {type: boolean}
     message: {type: string}
+SitemapUser:
+  type: object
+  properties:
+    username: {type: string}
+    created_at:
+      type: [string, 'null']
+      format: date-time
+    updated_at:
+      type: [string, 'null']
+      format: date-time
 UserFollowStats:
   type: object
   description: |

@@ -326,6 +326,7 @@ type mockTagRepo struct {
 	findAllFn            func(ctx context.Context) ([]Tag, error)
 	findByIDFn           func(ctx context.Context, id uint) (*Tag, error)
 	findByNameFn         func(ctx context.Context, name string) (*Tag, error)
+	nameTakenFn          func(ctx context.Context, name string, exceptID uint) (bool, error)
 	findOrCreateByNameFn func(ctx context.Context, name string) (*Tag, error)
 	getTrendingTags      func(ctx context.Context, limit int) ([]*TrendingTagResponse, error)
 	updateFn             func(ctx context.Context, tag *Tag) error
@@ -361,6 +362,12 @@ func (m *mockTagRepo) FindOrCreateByName(ctx context.Context, name string) (*Tag
 		return m.findOrCreateByNameFn(ctx, name)
 	}
 	return nil, nil
+}
+func (m *mockTagRepo) NameTaken(ctx context.Context, name string, exceptID uint) (bool, error) {
+	if m.nameTakenFn != nil {
+		return m.nameTakenFn(ctx, name, exceptID)
+	}
+	return false, nil
 }
 func (m *mockTagRepo) GetTrendingTags(ctx context.Context, limit int) ([]*TrendingTagResponse, error) {
 	if m.getTrendingTags != nil {
