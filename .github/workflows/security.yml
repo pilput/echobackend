@@ -61,6 +61,9 @@ jobs:
           load: true
           push: false
           tags: echobackend:scan
+          # Always rerun `apk upgrade`: a cached layer would keep old Alpine
+          # packages. The Go build stage stays cached.
+          no-cache-filters: production
           cache-from: type=gha
 
       - name: Trivy image scan

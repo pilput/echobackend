@@ -135,5 +135,8 @@ jobs:
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Always rerun `apk upgrade`: a cached layer would keep old Alpine
+          # packages. The Go build stage stays cached.
+          no-cache-filters: production
           cache-from: type=gha
           cache-to: type=gha,mode=max
