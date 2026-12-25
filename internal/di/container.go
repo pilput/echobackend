@@ -110,6 +110,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 		Storage:  s3Storage,
 		Admins:   adminChecker{users: userService},
 		Notifier: notifier{notifications: notificationService},
+		Guilds:   guildModule.Access(),
 	})
 
 	authMiddleware := middleware.NewAuthMiddleware(cfg, userService)

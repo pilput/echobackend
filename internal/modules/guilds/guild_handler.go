@@ -61,14 +61,16 @@ func (h *GuildHandler) ListGuilds(c *echo.Context) error {
 }
 
 // GetMyGuilds lists the guilds the caller belongs to, including private ones.
+// With ?can_publish=true only those they may publish posts under are listed.
 func (h *GuildHandler) GetMyGuilds(c *echo.Context) error {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {
 		return response.Unauthorized(c, "User authentication required")
 	}
 	limit, offset := response.ParsePaginationParams(c, 20)
+	publishableOnly := c.QueryParam("can_publish") == "true"
 
-	guilds, total, err := h.guildService.ListMyGuilds(c.Request().Context(), userID, limit, offset)
+	guilds, total, err := h.guildService.ListMyGuilds(c.Request().Context(), userID, publishableOnly, limit, offset)
 	if err != nil {
 		if handled := handleGuildError(c, err); handled != nil {
 			return handled

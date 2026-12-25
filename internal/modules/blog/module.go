@@ -1,11 +1,13 @@
 // Package blog is the publishing module: posts, tags, comments, likes,
-// views, bookmarks, reports/moderation and the admin post/tag stats.
+// views, bookmarks, reports/moderation, guild publishing and the admin post/tag
+// stats.
 //
 // It is self-contained: models, DTOs, repositories, services, handlers and
 // routes all live here. It may depend on core packages (config, core,
 // middleware, platform, pkg, apperror) but never on another module or the
 // legacy layers. What it needs from core user/notification code comes in
-// through the AdminChecker and Notifier interfaces (adapters in internal/di).
+// through the AdminChecker and Notifier interfaces (adapters in internal/di);
+// guild permissions come through GuildAccess, implemented by the guilds module.
 package blog
 
 import (
@@ -31,6 +33,8 @@ type Deps struct {
 	Admins AdminChecker
 	// Notifier delivers comment notifications to post authors.
 	Notifier Notifier
+	// Guilds answers who may publish as, or moderate, a guild.
+	Guilds GuildAccess
 }
 
 // Guards are the auth middlewares routes are mounted behind.
@@ -56,6 +60,7 @@ type Module struct {
 	tag        *TagHandler
 	tagStats   *TagStatsHandler
 	bookmark   *BookmarkHandler
+	postGuild  *PostGuildHandler
 }
 
 // New wires the module's repositories, services and handlers.
@@ -66,7 +71,7 @@ func New(deps Deps) *Module {
 	postLikeRepo := NewPostLikeRepository(db)
 
 	tagService := NewTagService(NewTagRepository(db), deps.Cache)
-	postService := NewPostService(postRepo, tagService, deps.Storage, deps.Cache)
+	postService := NewPostService(postRepo, tagService, deps.Storage, deps.Cache, deps.Guilds)
 	postViewService := NewPostViewService(NewPostViewRepository(db), postRepo, postLikeRepo, deps.Cache)
 	commentService := NewCommentService(NewCommentRepository(db), postRepo, deps.Notifier)
 
@@ -81,6 +86,7 @@ func New(deps Deps) *Module {
 		tag:        NewTagHandler(tagService),
 		tagStats:   NewTagStatsHandler(NewTagStatsService(NewTagStatsRepository(db))),
 		bookmark:   NewBookmarkHandler(NewBookmarkService(NewBookmarkRepository(db), postRepo)),
+		postGuild:  NewPostGuildHandler(NewPostGuildService(NewPostGuildRepository(db), deps.Guilds)),
 	}
 }
 
@@ -89,6 +95,7 @@ func (m *Module) RegisterRoutes(api *echo.Group, g Guards) {
 	m.registerPostRoutes(api, g)
 	m.registerTagRoutes(api, g)
 	m.registerBookmarkRoutes(api, g)
+	m.registerGuildPostRoutes(api, g)
 }
 
 func (m *Module) registerPostRoutes(api *echo.Group, g Guards) {
@@ -117,6 +124,8 @@ func (m *Module) registerPostRoutes(api *echo.Group, g Guards) {
 		posts.GET("/me/:id", m.post.GetMyPost, g.Auth)
 		posts.PUT("/me/:id", m.post.UpdateMyPost, g.Auth)
 		posts.DELETE("/me/:id", m.post.DeleteMyPost, g.Auth)
+		posts.PUT("/me/:id/guild", m.postGuild.PublishToGuild, g.Auth)
+		posts.DELETE("/me/:id/guild", m.postGuild.WithdrawFromGuild, g.Auth)
 		posts.GET("/feed/for-you", m.post.GetPostsForYou, g.Auth)
 		posts.POST("/image", m.post.UploadImagePosts, g.Auth, middleware.BodyLimit(1*1024*1024))
 		posts.GET("/sitemap", m.post.GetPostsForSitemap)
@@ -156,6 +165,15 @@ func (m *Module) registerPostRoutes(api *echo.Group, g Guards) {
 		posts.GET("/:id/likes", m.postLike.GetPostLikes)
 		posts.GET("/:id/like-stats", m.postLike.GetPostLikeStats)
 		posts.GET("/:id/liked", m.postLike.CheckUserLiked, g.Auth)
+	}
+}
+
+// registerGuildPostRoutes mounts the post resources that live under a guild.
+func (m *Module) registerGuildPostRoutes(api *echo.Group, g Guards) {
+	guilds := api.Group("/guilds")
+	{
+		guilds.GET("/:slug/posts", m.postGuild.ListGuildPosts)
+		guilds.DELETE("/:slug/posts/:id", m.postGuild.RemoveFromGuild, g.Auth)
 	}
 }
 

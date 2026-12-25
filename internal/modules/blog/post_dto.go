@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"echobackend/internal/core/guildref"
 	"echobackend/internal/core/userref"
 	"time"
 )
@@ -12,6 +13,8 @@ type CreatePostRequest struct {
 	Body      string   `json:"body" validate:"required,min=10"`
 	Published bool     `json:"published"`
 	Tags      []string `json:"tags"`
+	// GuildID publishes the post under a guild; empty makes a personal post.
+	GuildID string `json:"guild_id" validate:"omitempty,uuid"`
 }
 
 type UpdatePostRequest struct {
@@ -21,6 +24,11 @@ type UpdatePostRequest struct {
 	Body      string   `json:"body"`
 	Published *bool    `json:"published"`
 	Tags      []string `json:"tags"`
+}
+
+// SetPostGuildRequest names the guild a post is published under.
+type SetPostGuildRequest struct {
+	GuildID string `json:"guild_id" validate:"required,uuid"`
 }
 
 type PostQueryFilter struct {
@@ -80,11 +88,13 @@ type PostResponse struct {
 	PublishedAt   *time.Time `json:"published_at"`
 	// HiddenAt is only ever non-null for the author and admins: hidden posts
 	// are not served publicly.
-	HiddenAt  *time.Time     `json:"hidden_at"`
-	User      *userref.Brief `json:"user,omitempty"`
-	Tags      []TagResponse  `json:"tags,omitempty"`
-	CreatedAt *time.Time     `json:"created_at"`
-	UpdatedAt *time.Time     `json:"updated_at"`
+	HiddenAt *time.Time     `json:"hidden_at"`
+	User     *userref.Brief `json:"user,omitempty"`
+	// Guild is absent for personal posts and while the guild is private.
+	Guild     *guildref.Brief `json:"guild,omitempty"`
+	Tags      []TagResponse   `json:"tags,omitempty"`
+	CreatedAt *time.Time      `json:"created_at"`
+	UpdatedAt *time.Time      `json:"updated_at"`
 }
 
 func PostToResponse(p *Post) *PostResponse {
@@ -114,6 +124,7 @@ func PostToResponse(p *Post) *PostResponse {
 		PublishedAt:   p.PublishedAt,
 		HiddenAt:      p.HiddenAt,
 		User:          userResp,
+		Guild:         guildref.ToBrief(p.Guild),
 		Tags:          tagResponses,
 		CreatedAt:     p.CreatedAt,
 		UpdatedAt:     p.UpdatedAt,

@@ -45,6 +45,7 @@ type postService struct {
 	tagService TagService
 	s3storage  storage.FileUploader
 	cache      CacheStore
+	guilds     GuildAccess
 }
 
 type trendingPostsCacheEntry struct {
@@ -58,8 +59,8 @@ const imageUploadPrefix = "posts/images"
 // image; larger uploads are downscaled and re-encoded as WebP.
 const maxPostImageDimension = 1600
 
-func NewPostService(postRepo PostRepository, tagService TagService, storageclient storage.FileUploader, redisCache CacheStore) PostService {
-	return &postService{postRepo: postRepo, tagService: tagService, s3storage: storageclient, cache: redisCache}
+func NewPostService(postRepo PostRepository, tagService TagService, storageclient storage.FileUploader, redisCache CacheStore, guilds GuildAccess) PostService {
+	return &postService{postRepo: postRepo, tagService: tagService, s3storage: storageclient, cache: redisCache, guilds: guilds}
 }
 
 func (s *postService) IsAuthor(ctx context.Context, id string, userid string) error {
@@ -104,6 +105,15 @@ func (s *postService) CreatePost(ctx context.Context, req *CreatePostRequest, cr
 		return nil, apperrors.NewSpamRejection(ErrPostSpamRejected, reason)
 	}
 
+	// Checked before the tags are created, so a refused post leaves nothing behind.
+	var guildID *string
+	if req.GuildID != "" {
+		if err := ensureCanPublish(ctx, s.guilds, req.GuildID, creatorID); err != nil {
+			return nil, err
+		}
+		guildID = &req.GuildID
+	}
+
 	var tags []Tag
 	if len(req.Tags) > 0 {
 		for _, tagName := range normalizeTagNames(req.Tags) {
@@ -120,6 +130,7 @@ func (s *postService) CreatePost(ctx context.Context, req *CreatePostRequest, cr
 		Slug:      &req.Slug,
 		Body:      &req.Body,
 		CreatedBy: &creatorID,
+		GuildID:   guildID,
 		PhotoURL:  &req.PhotoURL,
 		Published: &req.Published,
 	}
@@ -212,6 +223,9 @@ func (s *postService) UpdateMyPost(ctx context.Context, id string, userID string
 	if reason := antispam.PostRejectReason(req.Title, req.Body, req.Tags); reason != "" {
 		return nil, apperrors.NewSpamRejection(ErrPostSpamRejected, reason)
 	}
+	if err := s.ensureGuildEditAllowed(ctx, id, userID, req); err != nil {
+		return nil, err
+	}
 
 	updates := make(map[string]any)
 	if req.Title != "" {
@@ -264,6 +278,26 @@ func (s *postService) UpdateMyPost(ctx context.Context, id string, userID string
 		return nil, err
 	}
 	return PostToResponse(updatedPost), nil
+}
+
+// ensureGuildEditAllowed stops an author who lost the right to publish as a
+// guild from changing what appears under its name. Unpublishing stays allowed.
+func (s *postService) ensureGuildEditAllowed(ctx context.Context, id, userID string, req *UpdatePostRequest) error {
+	changesContent := req.Title != "" || req.Body != "" || req.Slug != "" || req.PhotoURL != "" ||
+		req.Tags != nil || (req.Published != nil && *req.Published)
+	if !changesContent {
+		return nil
+	}
+
+	post, err := s.postRepo.GetPostByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	// Someone else's post is left to the owner-scoped update to reject.
+	if post == nil || post.GuildID == nil || post.CreatedBy == nil || *post.CreatedBy != userID {
+		return nil
+	}
+	return ensureCanPublish(ctx, s.guilds, *post.GuildID, userID)
 }
 
 func (s *postService) GetPostByID(ctx context.Context, id string) (*PostResponse, error) {

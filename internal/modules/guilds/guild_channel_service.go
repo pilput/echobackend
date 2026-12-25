@@ -373,7 +373,3 @@ func (s *guildChannelService) publish(ctx context.Context, guildID, channelID, e
 		guildChatLog.Warn("guild chat: failed to publish event", "type", eventType, "guild_id", guildID, "error", err)
 	}
 }
-
-func isGuildManager(role string) bool {
-	return role == GuildRoleOwner || role == GuildRoleAdmin
-}

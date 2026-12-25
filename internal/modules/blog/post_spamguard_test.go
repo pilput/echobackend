@@ -9,7 +9,7 @@ import (
 // The repo mock panics on any unstubbed call, so these tests also prove the
 // spam guard runs before any tag resolution or database write.
 func TestPostService_CreatePost_RejectsSpam(t *testing.T) {
-	svc := NewPostService(&mockPostRepo{}, &mockTagService{}, nil, nil)
+	svc := NewPostService(&mockPostRepo{}, &mockTagService{}, nil, nil, nil)
 
 	spam := []CreatePostRequest{
 		{
@@ -41,7 +41,7 @@ func TestPostService_CreatePost_AllowsCleanPost(t *testing.T) {
 			return &Tag{Name: name}, nil
 		},
 	}
-	svc := NewPostService(repo, tags, nil, nil)
+	svc := NewPostService(repo, tags, nil, nil, nil)
 
 	req := &CreatePostRequest{
 		Title: "How I built my first API",
@@ -55,7 +55,7 @@ func TestPostService_CreatePost_AllowsCleanPost(t *testing.T) {
 }
 
 func TestPostService_UpdatePost_RejectsSpam(t *testing.T) {
-	svc := NewPostService(&mockPostRepo{}, &mockTagService{}, nil, nil)
+	svc := NewPostService(&mockPostRepo{}, &mockTagService{}, nil, nil, nil)
 
 	req := &UpdatePostRequest{Body: "Info rtp live 98% malam ini, join sekarang"}
 	if _, err := svc.UpdatePost(context.Background(), validPostID, req); !errors.Is(err, ErrPostSpamRejected) {

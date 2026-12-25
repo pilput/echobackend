@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"echobackend/internal/core/guildref"
 	"echobackend/internal/core/userref"
 	"time"
 )
@@ -9,11 +10,14 @@ import (
 // Delete issues a real DELETE and the child rows go with it through the
 // ON DELETE CASCADE foreign keys defined in the migrations.
 type Post struct {
-	ID          string     `json:"id" gorm:"type:uuid;primaryKey;default:uuidv7()"`
-	CreatedAt   *time.Time `json:"created_at"`
-	UpdatedAt   *time.Time `json:"updated_at"`
-	Title       *string    `json:"title" gorm:"type:varchar(255);not null"`
-	CreatedBy   *string    `json:"created_by" gorm:"type:uuid;not null;uniqueIndex:creator_and_slug_unique"`
+	ID        string     `json:"id" gorm:"type:uuid;primaryKey;default:uuidv7()"`
+	CreatedAt *time.Time `json:"created_at"`
+	UpdatedAt *time.Time `json:"updated_at"`
+	Title     *string    `json:"title" gorm:"type:varchar(255);not null"`
+	CreatedBy *string    `json:"created_by" gorm:"type:uuid;not null;uniqueIndex:creator_and_slug_unique"`
+	// GuildID is set when the post is published under a guild; CreatedBy stays
+	// the author either way.
+	GuildID     *string    `json:"guild_id" gorm:"type:uuid"`
 	Body        *string    `json:"body"`
 	Slug        *string    `json:"slug" gorm:"type:varchar(255);not null;uniqueIndex:creator_and_slug_unique"`
 	PhotoURL    *string    `json:"photo_url"`
@@ -30,6 +34,7 @@ type Post struct {
 	PostBookmarks []PostBookmark `gorm:"foreignKey:PostID"`
 	User          *userref.Ref   `gorm:"foreignKey:CreatedBy;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"user,omitempty"`
 	Tags          []Tag          `gorm:"many2many:posts_to_tags;"`
+	Guild         *guildref.Ref  `gorm:"foreignKey:GuildID" json:"guild,omitempty"`
 }
 
 func (Post) TableName() string {

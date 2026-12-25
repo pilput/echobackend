@@ -21,7 +21,7 @@ type GuildService interface {
 	CreateGuild(ctx context.Context, ownerID string, req *CreateGuildRequest) (*GuildResponse, error)
 	GetGuildBySlug(ctx context.Context, guildSlug, viewerID string) (*GuildResponse, error)
 	ListGuilds(ctx context.Context, search string, limit, offset int) ([]*GuildResponse, int64, error)
-	ListMyGuilds(ctx context.Context, userID string, limit, offset int) ([]*GuildResponse, int64, error)
+	ListMyGuilds(ctx context.Context, userID string, publishableOnly bool, limit, offset int) ([]*GuildResponse, int64, error)
 	UpdateGuild(ctx context.Context, guildSlug, userID string, req *UpdateGuildRequest) (*GuildResponse, error)
 	DeleteGuild(ctx context.Context, guildSlug, userID string) error
 
@@ -91,7 +91,7 @@ func (s *guildService) GetGuildBySlug(ctx context.Context, guildSlug, viewerID s
 		return nil, err
 	}
 
-	member, err := s.lookupMembership(ctx, guild.ID, viewerID)
+	member, err := lookupMembership(ctx, s.guildRepo, guild.ID, viewerID)
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +115,8 @@ func (s *guildService) ListGuilds(ctx context.Context, search string, limit, off
 	return toGuildResponses(guilds), total, nil
 }
 
-func (s *guildService) ListMyGuilds(ctx context.Context, userID string, limit, offset int) ([]*GuildResponse, int64, error) {
-	guilds, total, err := s.guildRepo.ListGuildsByMember(ctx, userID, limit, offset)
+func (s *guildService) ListMyGuilds(ctx context.Context, userID string, publishableOnly bool, limit, offset int) ([]*GuildResponse, int64, error) {
+	guilds, total, err := s.guildRepo.ListGuildsByMember(ctx, userID, publishableOnly, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -133,11 +133,11 @@ func (s *guildService) UpdateGuild(ctx context.Context, guildSlug, userID string
 		return nil, err
 	}
 
-	member, err := s.lookupMembership(ctx, guild.ID, userID)
+	member, err := lookupMembership(ctx, s.guildRepo, guild.ID, userID)
 	if err != nil {
 		return nil, err
 	}
-	if member == nil || (member.Role != GuildRoleOwner && member.Role != GuildRoleAdmin) {
+	if member == nil || !isGuildManager(member.Role) {
 		return nil, ErrGuildNotOwned
 	}
 
@@ -190,7 +190,7 @@ func (s *guildService) JoinGuild(ctx context.Context, guildSlug, userID string) 
 		return nil, ErrGuildNotFound
 	}
 
-	existing, err := s.lookupMembership(ctx, guild.ID, userID)
+	existing, err := lookupMembership(ctx, s.guildRepo, guild.ID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +239,7 @@ func (s *guildService) ListMembers(ctx context.Context, guildSlug, viewerID stri
 	}
 
 	if !guild.IsPublic {
-		member, err := s.lookupMembership(ctx, guild.ID, viewerID)
+		member, err := lookupMembership(ctx, s.guildRepo, guild.ID, viewerID)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -262,11 +262,11 @@ func (s *guildService) ListMembers(ctx context.Context, guildSlug, viewerID stri
 
 // lookupMembership returns nil (and no error) when userID is empty or the user
 // is not a member, so callers can treat "anonymous" and "not joined" alike.
-func (s *guildService) lookupMembership(ctx context.Context, guildID, userID string) (*GuildMember, error) {
+func lookupMembership(ctx context.Context, repo GuildRepository, guildID, userID string) (*GuildMember, error) {
 	if userID == "" {
 		return nil, nil
 	}
-	member, err := s.guildRepo.FindMember(ctx, guildID, userID)
+	member, err := repo.FindMember(ctx, guildID, userID)
 	if err != nil {
 		if errors.Is(err, ErrNotGuildMember) {
 			return nil, nil

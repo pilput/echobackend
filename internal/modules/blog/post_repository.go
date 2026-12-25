@@ -2,7 +2,6 @@ package blog
 
 import (
 	"context"
-	"echobackend/internal/core/userref"
 	"errors"
 	"fmt"
 	"strings"
@@ -58,7 +57,7 @@ func (r *postRepository) CreatePostWithTags(ctx context.Context, post *Post, tag
 		return nil, fmt.Errorf("failed to create post with tags: %w", err)
 	}
 
-	err = r.db.WithContext(ctx).Preload("User", userref.PreloadBrief).Preload("Tags").First(post, "id = ?", post.ID).Error
+	err = r.db.WithContext(ctx).Scopes(preloadPost).First(post, "id = ?", post.ID).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to load created post with associations: %w", err)
 	}
@@ -82,7 +81,7 @@ func (r *postRepository) UpdatePostWithTags(ctx context.Context, id string, upda
 	}
 
 	var updatedPost Post
-	err := r.db.WithContext(ctx).Preload("User", userref.PreloadBrief).Preload("Tags").First(&updatedPost, "id = ?", id).Error
+	err := r.db.WithContext(ctx).Scopes(preloadPost).First(&updatedPost, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPostNotFound
@@ -117,7 +116,7 @@ func (r *postRepository) UpdatePostWithTagsByOwner(ctx context.Context, id strin
 	}
 
 	var updatedPost Post
-	err := r.db.WithContext(ctx).Preload("User", userref.PreloadBrief).Preload("Tags").
+	err := r.db.WithContext(ctx).Scopes(preloadPost).
 		First(&updatedPost, "id = ? AND created_by = ?", id, userID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -150,8 +149,7 @@ func (r *postRepository) GetPostByUsername(ctx context.Context, username string,
 	}
 
 	err = r.db.WithContext(ctx).Model(&Post{}).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Joins("JOIN users ON users.id = posts.created_by").
 		Where("users.username = ? AND users.deleted_at IS NULL AND posts.published = ? AND posts.hidden_at IS NULL", username, true).
 		Order("posts.created_at DESC").
@@ -200,8 +198,7 @@ func (r *postRepository) GetPosts(ctx context.Context, limit int, offset int) ([
 	}
 
 	err = activePostUserJoin(r.db.WithContext(ctx).Model(&Post{})).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Where("posts.published = ? AND posts.hidden_at IS NULL", true).
 		Order("posts.created_at DESC").
 		Limit(limit).
@@ -217,8 +214,7 @@ func (r *postRepository) GetPosts(ctx context.Context, limit int, offset int) ([
 func (r *postRepository) GetPostBySlugAndUsername(ctx context.Context, slug string, username string) (*Post, error) {
 	var post Post
 	err := r.db.WithContext(ctx).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Joins("JOIN users ON users.id = posts.created_by").
 		Where("posts.slug = ? AND posts.published = ? AND posts.hidden_at IS NULL AND users.username = ? AND users.deleted_at IS NULL", slug, true, username).
 		First(&post).Error
@@ -235,8 +231,7 @@ func (r *postRepository) GetPostBySlugAndUsername(ctx context.Context, slug stri
 func (r *postRepository) GetPostByID(ctx context.Context, id string) (*Post, error) {
 	var post Post
 	err := activePostUserJoin(r.db.WithContext(ctx).Model(&Post{})).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Where("posts.id = ?", id).
 		First(&post).Error
 
@@ -252,8 +247,7 @@ func (r *postRepository) GetPostByID(ctx context.Context, id string) (*Post, err
 func (r *postRepository) GetPostsRandom(ctx context.Context, limit int) ([]*Post, error) {
 	var randomPosts []*Post
 	err := activePostUserJoin(r.db.WithContext(ctx).Model(&Post{})).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Where("posts.published = ? AND posts.hidden_at IS NULL", true).
 		Order("RANDOM()").
 		Limit(limit).
@@ -282,8 +276,7 @@ func (r *postRepository) GetPostsTrending(ctx context.Context, limit int) ([]*Po
 		Where("LOWER(tags.name) IN ?", lowerPromoTags)
 
 	err := activePostUserJoin(r.db.WithContext(ctx).Model(&Post{})).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Where("posts.published = ? AND posts.hidden_at IS NULL", true).
 		Where("NOT EXISTS (?)", promoPosts).
 		// The counters are nullable; without COALESCE a single NULL makes the
@@ -330,8 +323,7 @@ func (r *postRepository) GetPostsByCreatedBy(ctx context.Context, createdBy stri
 	}
 
 	err = buildQuery().
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Order("posts.created_at DESC").
 		Offset(offset).
 		Limit(limit).
@@ -364,8 +356,7 @@ func (r *postRepository) GetPostsForYou(ctx context.Context, userID string, offs
 	}
 
 	err := activePostUserJoin(r.db.WithContext(ctx).Model(&Post{})).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Where("posts.published = ? AND posts.hidden_at IS NULL", true).
 		Where("posts.created_by = ? OR posts.created_by IN (?)", userID, followingIDs).
 		Order("posts.created_at DESC").
@@ -392,8 +383,7 @@ func (r *postRepository) SearchPosts(ctx context.Context, keyword string, limit 
 	}
 
 	err = activePostUserJoin(r.db.WithContext(ctx).Model(&Post{})).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Where("(posts.title ILIKE ? OR posts.body ILIKE ?) AND posts.published = ? AND posts.hidden_at IS NULL", likePattern, likePattern, true).
 		Order("posts.created_at DESC").
 		Limit(limit).
@@ -425,8 +415,7 @@ func (r *postRepository) GetPostsByTag(ctx context.Context, tag string, limit in
 	sortFilter := PostQueryFilter{SortBy: sortBy, SortOrder: sortOrder}
 
 	err = r.db.WithContext(ctx).Model(&Post{}).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags").
+		Scopes(preloadPost).
 		Joins("JOIN users ON users.id = posts.created_by AND users.deleted_at IS NULL").
 		Joins("JOIN posts_to_tags ON posts_to_tags.post_id = posts.id").
 		Joins("JOIN tags ON tags.id = posts_to_tags.tag_id").
@@ -495,8 +484,7 @@ func (r *postRepository) GetPostsFiltered(ctx context.Context, filter *PostQuery
 	}
 
 	query := r.applyPostFilters(r.db.WithContext(ctx), filter).
-		Preload("User", userref.PreloadBrief).
-		Preload("Tags")
+		Scopes(preloadPost)
 
 	sortField := filter.GetSortField()
 	sortOrder := filter.GetSortOrder()

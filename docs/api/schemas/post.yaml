@@ -13,6 +13,11 @@ CreatePostRequest:
         Tag names. Each name is trimmed; blank names are dropped and duplicates
         removed (first occurrence wins, case-sensitive). Unknown names are created.
       items: {type: string}
+    guild_id:
+      type: string
+      description: |
+        Publishes the post under a guild; omit or send `""` for a personal post. Only
+        owners and admins of a public guild may, otherwise 403.
 UpdatePostRequest:
   type: object
   description: Every field is optional.
@@ -59,6 +64,9 @@ PostResponse:
       anyOf:
       - {$ref: ./user.yaml#/UserBrief}
       - {type: 'null'}
+    guild:
+      $ref: '#/PostGuild'
+      description: Absent for personal posts and while the guild is private.
     tags:
       type: array
       items: {$ref: ./tag.yaml#/TagResponse}
@@ -410,3 +418,16 @@ PostReportResponse:
     resolution:
       description: The admin decision that closed this report; absent while pending.
       $ref: '#/ModerationActionResponse'
+PostGuild:
+  type: object
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    slug: {type: string}
+    avatar_url:
+      type: [string, 'null']
+SetPostGuildRequest:
+  type: object
+  required: [guild_id]
+  properties:
+    guild_id: {type: string, format: uuid}

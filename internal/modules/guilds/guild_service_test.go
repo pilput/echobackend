@@ -36,7 +36,7 @@ func (m *mockGuildRepo) ListPublicGuilds(ctx context.Context, search string, lim
 	return m.listPublicGuildsFn(ctx, search, limit, offset)
 }
 
-func (m *mockGuildRepo) ListGuildsByMember(ctx context.Context, userID string, limit, offset int) ([]*Guild, int64, error) {
+func (m *mockGuildRepo) ListGuildsByMember(ctx context.Context, userID string, publishableOnly bool, limit, offset int) ([]*Guild, int64, error) {
 	return m.listGuildsByMemberFn(ctx, userID, limit, offset)
 }
 

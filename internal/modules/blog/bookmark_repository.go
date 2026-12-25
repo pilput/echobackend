@@ -2,7 +2,6 @@ package blog
 
 import (
 	"context"
-	"echobackend/internal/core/userref"
 	"errors"
 	"fmt"
 
@@ -36,8 +35,7 @@ func NewBookmarkRepository(db *gorm.DB) BookmarkRepository {
 func (r *bookmarkRepository) FindBookmarkByUserAndPost(ctx context.Context, userID, postID string) (*PostBookmark, error) {
 	var bookmark PostBookmark
 	err := r.db.WithContext(ctx).
-		Preload("Post").
-		Preload("Post.User", userref.PreloadBrief).
+		Scopes(preloadBookmarkedPost).
 		Preload("Folder").
 		Where("user_id = ? AND post_id = ?", userID, postID).
 		First(&bookmark).Error
@@ -56,8 +54,7 @@ func (r *bookmarkRepository) FindBookmarkByUserAndPost(ctx context.Context, user
 func (r *bookmarkRepository) FindBookmarkByID(ctx context.Context, id, userID string) (*PostBookmark, error) {
 	var bookmark PostBookmark
 	err := r.db.WithContext(ctx).
-		Preload("Post").
-		Preload("Post.User", userref.PreloadBrief).
+		Scopes(preloadBookmarkedPost).
 		Preload("Folder").
 		Where("id = ? AND user_id = ?", id, userID).
 		First(&bookmark).Error
@@ -127,8 +124,7 @@ func (r *bookmarkRepository) GetBookmarksByUser(ctx context.Context, userID stri
 	}
 
 	err := query.
-		Preload("Post").
-		Preload("Post.User", userref.PreloadBrief).
+		Scopes(preloadBookmarkedPost).
 		Preload("Folder").
 		Order("created_at DESC").
 		Limit(limit).

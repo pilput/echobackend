@@ -191,6 +191,7 @@ paths:
   /api/posts/me/comments: {$ref: ./paths/post.yaml#/postsMeComments}
   /api/posts/me/comments/counts: {$ref: ./paths/post.yaml#/postsMeCommentsCounts}
   /api/posts/me/{id}: {$ref: ./paths/post.yaml#/postsMeById}
+  /api/posts/me/{id}/guild: {$ref: ./paths/post.yaml#/postsMeByIdGuild}
   /api/posts/feed/for-you: {$ref: ./paths/post.yaml#/postsFeedForYou}
   /api/posts/image: {$ref: ./paths/post.yaml#/postsImage}
   /api/posts/sitemap: {$ref: ./paths/post.yaml#/postsSitemap}
@@ -251,6 +252,8 @@ paths:
   /api/guilds/{slug}/join: {$ref: ./paths/guild.yaml#/guildsBySlugJoin}
   /api/guilds/{slug}/leave: {$ref: ./paths/guild.yaml#/guildsBySlugLeave}
   /api/guilds/{slug}/members: {$ref: ./paths/guild.yaml#/guildsBySlugMembers}
+  /api/guilds/{slug}/posts: {$ref: ./paths/post.yaml#/guildPosts}
+  /api/guilds/{slug}/posts/{id}: {$ref: ./paths/post.yaml#/guildPostById}
   /api/guilds/{slug}/channels: {$ref: ./paths/guild-channel.yaml#/guildChannels}
   /api/guilds/{slug}/channels/{channelId}: {$ref: ./paths/guild-channel.yaml#/guildChannelById}
   /api/guilds/{slug}/channels/{channelId}/messages: {$ref: ./paths/guild-channel.yaml#/guildChannelMessages}

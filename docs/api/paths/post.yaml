@@ -1325,3 +1325,99 @@ postsReportsStats:
       '401': {$ref: ../responses.yaml#/Unauthorized}
       '403': {$ref: ../responses.yaml#/Forbidden}
       '500': {$ref: ../responses.yaml#/ServerError}
+postsMeByIdGuild:
+  parameters:
+  - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  put:
+    tags: [Posts]
+    summary: Publish my post under a guild
+    description: |
+      The caller must be the author, and an owner or admin of a public guild. A post
+      belongs to at most one guild; calling this again moves it.
+    operationId: publishMyPostToGuild
+    security:
+    - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: ../schemas/post.yaml#/SetPostGuildRequest}
+    responses:
+      '200':
+        description: Post published under the guild.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403': {$ref: ../responses.yaml#/Forbidden}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '422': {$ref: ../responses.yaml#/ValidationFailed}
+      '500': {$ref: ../responses.yaml#/ServerError}
+  delete:
+    tags: [Posts]
+    summary: Withdraw my post from its guild
+    description: |
+      Makes the post personal again. Authors can always do this, even after losing
+      their guild role.
+    operationId: withdrawMyPostFromGuild
+    security:
+    - bearerAuth: []
+    responses:
+      '200':
+        description: Post is personal.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '500': {$ref: ../responses.yaml#/ServerError}
+guildPosts:
+  parameters:
+  - {name: slug, in: path, required: true, schema: {type: string}}
+  get:
+    tags: [Posts]
+    summary: List a guild's published posts
+    description: |
+      Newest first. A private guild is reported as not found. `body` is truncated to
+      about 250 runes plus `" ..."`.
+    operationId: listGuildPosts
+    security: []
+    parameters:
+    - name: limit
+      in: query
+      schema: {type: integer, default: 10, minimum: 1, maximum: 100}
+    - {$ref: ../parameters.yaml#/Offset}
+    responses:
+      '200':
+        description: Posts with pagination meta.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/post.yaml#/PostListEnvelope}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '500': {$ref: ../responses.yaml#/ServerError}
+guildPostById:
+  parameters:
+  - {name: slug, in: path, required: true, schema: {type: string}}
+  - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  delete:
+    tags: [Posts]
+    summary: Remove a post from a guild
+    description: |
+      For guild owners and admins. The post is not deleted: it stays with its author
+      as a personal post.
+    operationId: removePostFromGuild
+    security:
+    - bearerAuth: []
+    responses:
+      '200':
+        description: Post removed from the guild.
+        content:
+          application/json:
+            schema: {$ref: ../schemas/envelope.yaml#/SuccessEnvelope}
+      '400': {$ref: ../responses.yaml#/BadRequest}
+      '401': {$ref: ../responses.yaml#/Unauthorized}
+      '403': {$ref: ../responses.yaml#/Forbidden}
+      '404': {$ref: ../responses.yaml#/NotFound}
+      '500': {$ref: ../responses.yaml#/ServerError}

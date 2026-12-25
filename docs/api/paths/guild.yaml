@@ -83,6 +83,10 @@ guildsMe:
       in: query
       schema: {type: integer, default: 20, minimum: 1, maximum: 100}
     - {$ref: ../parameters.yaml#/Offset}
+    - name: can_publish
+      in: query
+      description: When "true", only guilds the caller may publish posts under.
+      schema: {type: boolean, default: false}
     responses:
       '200':
         description: Guilds with pagination meta.

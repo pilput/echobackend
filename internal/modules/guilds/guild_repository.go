@@ -18,7 +18,7 @@ type GuildRepository interface {
 	FindGuildByID(ctx context.Context, id string) (*Guild, error)
 	FindGuildBySlug(ctx context.Context, slug string) (*Guild, error)
 	ListPublicGuilds(ctx context.Context, search string, limit, offset int) ([]*Guild, int64, error)
-	ListGuildsByMember(ctx context.Context, userID string, limit, offset int) ([]*Guild, int64, error)
+	ListGuildsByMember(ctx context.Context, userID string, publishableOnly bool, limit, offset int) ([]*Guild, int64, error)
 	UpdateGuild(ctx context.Context, id string, updates map[string]any) error
 	DeleteGuild(ctx context.Context, id string) error
 
@@ -130,12 +130,15 @@ func (r *guildRepository) ListPublicGuilds(ctx context.Context, search string, l
 	return guilds, total, nil
 }
 
-func (r *guildRepository) ListGuildsByMember(ctx context.Context, userID string, limit, offset int) ([]*Guild, int64, error) {
+func (r *guildRepository) ListGuildsByMember(ctx context.Context, userID string, publishableOnly bool, limit, offset int) ([]*Guild, int64, error) {
 	var guilds []*Guild
 	var total int64
 
 	query := r.db.WithContext(ctx).Model(&Guild{}).
 		Joins("JOIN guild_members ON guild_members.guild_id = guilds.id AND guild_members.user_id = ?", userID)
+	if publishableOnly {
+		query = query.Where("guilds.is_public AND guild_members.role IN ?", guildManagerRoles)
+	}
 
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to count member guilds: %w", err)

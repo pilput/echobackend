@@ -71,7 +71,7 @@ func (m *mockCacheStore) SetJSON(ctx context.Context, key string, value any) err
 // ---- Test Cases ---------------------------------------------------------------
 
 func TestUploadImagePostsRejectsFilesLargerThanOneMiB(t *testing.T) {
-	svc := NewPostService(&mockPostRepo{}, nil, nil, nil)
+	svc := NewPostService(&mockPostRepo{}, nil, nil, nil, nil)
 
 	_, err := svc.UploadImagePosts(context.Background(), &multipart.FileHeader{
 		Filename: "large.jpg",
@@ -93,7 +93,7 @@ func TestIsAuthor(t *testing.T) {
 				return &Post{ID: id, CreatedBy: &authorID}, nil
 			},
 		}
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		err := svc.IsAuthor(ctx, "post-id", authorID)
 		if err != nil {
 			t.Fatalf("expected nil, got %v", err)
@@ -107,7 +107,7 @@ func TestIsAuthor(t *testing.T) {
 				return &Post{ID: id, CreatedBy: &wrongAuthor}, nil
 			},
 		}
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		err := svc.IsAuthor(ctx, "post-id", authorID)
 		if !errors.Is(err, apperrors.ErrNotAuthor) {
 			t.Fatalf("expected ErrNotAuthor, got %v", err)
@@ -120,7 +120,7 @@ func TestIsAuthor(t *testing.T) {
 				return nil, ErrPostNotFound
 			},
 		}
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		err := svc.IsAuthor(ctx, "post-id", authorID)
 		if !errors.Is(err, ErrPostNotFound) {
 			t.Fatalf("expected ErrPostNotFound, got %v", err)
@@ -139,7 +139,7 @@ func TestGetPostByID(t *testing.T) {
 				return &Post{ID: id, Title: &title}, nil
 			},
 		}
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		resp, err := svc.GetPostByID(ctx, postID)
 		if err != nil {
 			t.Fatalf("expected nil, got %v", err)
@@ -155,7 +155,7 @@ func TestGetPostByID(t *testing.T) {
 				return nil, ErrPostNotFound
 			},
 		}
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		_, err := svc.GetPostByID(ctx, postID)
 		if !errors.Is(err, ErrPostNotFound) {
 			t.Fatalf("expected ErrPostNotFound, got %v", err)
@@ -190,7 +190,7 @@ func TestCreatePost(t *testing.T) {
 			},
 		}
 
-		svc := NewPostService(repo, mockTagSvc, nil, nil)
+		svc := NewPostService(repo, mockTagSvc, nil, nil, nil)
 		resp, err := svc.CreatePost(ctx, req, creatorID)
 		if err != nil {
 			t.Fatalf("expected nil, got %v", err)
@@ -225,7 +225,7 @@ func TestUpdatePost(t *testing.T) {
 			},
 		}
 
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		resp, err := svc.UpdatePost(ctx, postID, &UpdatePostRequest{
 			Title: updatedTitle,
 		})
@@ -255,7 +255,7 @@ func TestUpdatePost(t *testing.T) {
 			},
 		}
 
-		svc := NewPostService(repo, tagSvc, nil, nil)
+		svc := NewPostService(repo, tagSvc, nil, nil, nil)
 		resp, err := svc.UpdatePost(ctx, postID, &UpdatePostRequest{
 			Title: updatedTitle,
 			Tags:  []string{"golang"},
@@ -283,7 +283,7 @@ func TestDeletePostByID(t *testing.T) {
 				return nil
 			},
 		}
-		svc := NewPostService(repo, nil, nil, nil)
+		svc := NewPostService(repo, nil, nil, nil, nil)
 		err := svc.DeletePostByID(ctx, postID)
 		if err != nil {
 			t.Fatalf("expected nil, got %v", err)
@@ -316,7 +316,7 @@ func TestGetPostsTrending(t *testing.T) {
 
 		// repo is not set up with getPostsTrendingFn, so if it's called, it will panic.
 		// A successful test with no panic guarantees a cache hit was resolved.
-		svc := NewPostService(&mockPostRepo{}, nil, nil, mockCache)
+		svc := NewPostService(&mockPostRepo{}, nil, nil, mockCache, nil)
 		resp, err := svc.GetPostsTrending(ctx, limit)
 		if err != nil {
 			t.Fatalf("expected nil, got %v", err)
@@ -346,7 +346,7 @@ func TestGetPostsTrending(t *testing.T) {
 			},
 		}
 
-		svc := NewPostService(repo, nil, nil, mockCache)
+		svc := NewPostService(repo, nil, nil, mockCache, nil)
 		resp, err := svc.GetPostsTrending(ctx, limit)
 		if err != nil {
 			t.Fatalf("expected nil, got %v", err)
@@ -372,7 +372,7 @@ func TestUploadImagePosts(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("nil file", func(t *testing.T) {
-		svc := NewPostService(&mockPostRepo{}, nil, &mockFileUploader{}, nil)
+		svc := NewPostService(&mockPostRepo{}, nil, &mockFileUploader{}, nil, nil)
 		_, err := svc.UploadImagePosts(ctx, nil)
 		if !errors.Is(err, apperrors.ErrFileNil) {
 			t.Fatalf("expected ErrFileNil, got %v", err)
@@ -380,7 +380,7 @@ func TestUploadImagePosts(t *testing.T) {
 	})
 
 	t.Run("storage nil", func(t *testing.T) {
-		svc := NewPostService(&mockPostRepo{}, nil, nil, nil)
+		svc := NewPostService(&mockPostRepo{}, nil, nil, nil, nil)
 		header := &multipart.FileHeader{
 			Filename: "test.jpg",
 			Size:     100,

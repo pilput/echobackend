@@ -32,6 +32,8 @@ func (h *PostHandler) respondPostError(c *echo.Context, message string, err erro
 		return respondSpamRejected(c, "Post rejected by anti-spam policy", "body", err)
 	case errors.Is(err, apperrors.ErrNotAuthor), errors.Is(err, ErrPostNotOwned):
 		return response.Forbidden(c, message)
+	case errors.Is(err, ErrGuildPublishForbidden):
+		return response.Forbidden(c, err.Error())
 	case errors.Is(err, apperrors.ErrFileNil), errors.Is(err, ErrFileTooLarge), errors.Is(err, apperrors.ErrInvalidFileType), errors.Is(err, apperrors.ErrStorageUnavailable):
 		return response.BadRequest(c, message, err)
 	default:

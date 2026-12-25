@@ -35,14 +35,22 @@ type Guards struct {
 type Module struct {
 	guild   *GuildHandler
 	channel *GuildChannelHandler
+	access  *AccessService
 }
 
 // New wires the module's repositories, services and handlers.
 func New(deps Deps) *Module {
+	guildRepo := NewGuildRepository(deps.DB)
 	return &Module{
-		guild:   NewGuildHandler(NewGuildService(NewGuildRepository(deps.DB))),
+		guild:   NewGuildHandler(NewGuildService(guildRepo)),
 		channel: NewGuildChannelHandler(NewGuildChannelService(NewGuildChannelRepository(deps.DB), deps.Hub)),
+		access:  NewAccessService(guildRepo),
 	}
+}
+
+// Access exposes the guild permission checks other modules depend on.
+func (m *Module) Access() *AccessService {
+	return m.access
 }
 
 // RegisterRoutes mounts the module under api (the /api group).
